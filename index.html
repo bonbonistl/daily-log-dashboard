@@ -126,6 +126,7 @@
               <input type="search" id="mealsRecipeSearch" class="meals-search" placeholder="Search recipes…" />
             </div>
           </div>
+          <div id="mealsRecipeFilters" class="recipe-filters"></div>
           <div id="mealsRecipes" class="meals-recipes"></div>
         </section>
       </div>
@@ -290,14 +291,14 @@
           <div id="todayHabits"></div>
         </div>
 
-        <!-- One check-in: tags for the day + how consumption went, so the two can be
+        <!-- Anytime check-ins (how am I doing) + tags for the day, so the two can be
              lined up over time (patterns block at the bottom, today.js). -->
         <div class="panel" id="todayCheckinPanel">
           <div class="panel-heading-row">
-            <h2>Daily check-in <span class="hint">optional — patterns show up over time</span></h2>
+            <h2>Check-in <span class="hint">anytime — patterns show up over time</span></h2>
           </div>
           <div class="checkin-section" id="todayConsumptionPanel">
-            <div class="checkin-label">Consumption <span class="hint">did I overdo it today?</span></div>
+            <div class="checkin-label">How am I doing right now?</div>
             <div id="todayConsumption"></div>
           </div>
           <div class="checkin-section" id="todayHappenedPanel">
@@ -772,6 +773,11 @@
     <div id="recipeDrawerText"></div>
 
     <div class="detail-form-section">
+      <h3>Organize</h3>
+      <div id="recipeCategories" class="recipe-categories"></div>
+    </div>
+
+    <div class="detail-form-section">
       <h3>Notes</h3>
       <textarea id="recipeNotes" class="recipe-notes" rows="5" maxlength="20000" placeholder="Tweaks, swaps, what everyone thought, how much it makes…"></textarea>
       <div id="recipeNotesStatus" class="hint recipe-notes-status"></div>
@@ -1011,6 +1017,7 @@
         <nav id="listsNav" class="lists-nav"></nav>
         <form id="listsNewForm" class="lists-new-form">
           <input type="text" id="listsNewName" placeholder="New list, e.g. 🎬 Movies" maxlength="80" required autocomplete="off" />
+          <select id="listsNewType" aria-label="List type"></select>
           <button type="submit">Add</button>
         </form>
         <div id="listsNewStatus" class="hint lists-status"></div>
@@ -1022,6 +1029,7 @@
           <div class="panel-heading-row lists-heading">
             <h2><span id="listsTitleEmoji"></span> <span id="listsTitleName"></span></h2>
             <div class="panel-heading-actions">
+              <select id="listsTypeSelect" class="lists-type-select" aria-label="List type"></select>
               <button type="button" id="listsRenameBtn">Rename</button>
               <button type="button" id="listsDeleteBtn" class="lists-danger">Delete list</button>
             </div>
@@ -1030,6 +1038,7 @@
           <form id="listsAddForm" class="lists-add-form">
             <input type="text" inputmode="url" id="listsItemUrl" placeholder="Paste a link (optional) and the name fills in" maxlength="2000" autocomplete="off" />
             <input type="text" id="listsItemTitle" placeholder="Name" maxlength="300" autocomplete="off" />
+            <span id="listsAddDetails" class="lists-add-details"></span>
             <input type="text" id="listsItemNotes" placeholder="Notes (optional)" maxlength="4000" autocomplete="off" />
             <button type="submit" id="listsAddBtn" class="lists-primary">Add</button>
           </form>

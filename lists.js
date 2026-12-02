@@ -4,15 +4,70 @@
 // which falls back to og:title / <title> for non-recipe pages.
 
 let listsLoadedOnce = false;
-let listsAll = [];      // [{id, name, emoji, created_at}]
-let listItemsAll = [];  // [{id, list_id, title, url, notes, done, done_at, created_at}]
+let listsAll = [];      // [{id, name, emoji, list_type, created_at}]
+let listItemsAll = [];  // [{id, list_id, title, url, notes, details, rating, done, done_at, created_at}]
 let listsSelectedId = null;
 let listsEditingItemId = null;
+const LIST_ITEM_COLS = "id, list_id, title, url, notes, details, rating, done, done_at, created_at";
 let listsTitleTouched = false;
 let listsLookupTimer = null;
 let listsLookupSeq = 0;
 
 const LISTS_SELECTED_KEY = "lists.selectedId";
+
+// List types (lists.list_type, 20261201_list_types.sql). Each type gets a default icon, its own
+// item fields (stored in list_items.details), the word for "done", and — except generic — a
+// 1–5 rating once an item is done.
+const LIST_TYPES = [
+  { key: "generic", label: "Generic", emoji: "📋", done: "Done", todo: "to go", fields: [] },
+  { key: "articles", label: "Articles", emoji: "📰", done: "Read", todo: "to read",
+    fields: [{ key: "source", label: "Source / author" }, { key: "topic", label: "Topic" }] },
+  { key: "books", label: "Books", emoji: "📚", done: "Read", todo: "to read",
+    fields: [{ key: "author", label: "Author", prefix: "by " }, { key: "format", label: "Format", options: ["Print", "Kindle", "Audiobook", "Library"] }, { key: "rec", label: "Recommended by", prefix: "rec. by " }] },
+  { key: "music", label: "Music", emoji: "🎵", done: "Listened", todo: "to hear",
+    fields: [{ key: "artist", label: "Artist", prefix: "by " }, { key: "kind", label: "Album / song", options: ["Album", "Song", "EP", "Playlist", "Artist"] }, { key: "rec", label: "Recommended by", prefix: "rec. by " }] },
+  { key: "movies", label: "Movies", emoji: "🎬", done: "Watched", todo: "to watch",
+    fields: [{ key: "year", label: "Year" }, { key: "where", label: "Where to watch", prefix: "on " }, { key: "rec", label: "Recommended by", prefix: "rec. by " }] },
+  { key: "tv", label: "TV shows", emoji: "📺", done: "Watched", todo: "to watch",
+    fields: [{ key: "where", label: "Where to watch", prefix: "on " }, { key: "progress", label: "Up to (e.g. S2E4)", prefix: "up to " }, { key: "rec", label: "Recommended by", prefix: "rec. by " }] },
+  { key: "restaurants", label: "Restaurants", emoji: "🍽️", done: "Been", todo: "to try",
+    fields: [{ key: "cuisine", label: "Cuisine" }, { key: "area", label: "Neighborhood" }, { key: "price", label: "Price", options: ["$", "$$", "$$$", "$$$$"] }] },
+  { key: "places", label: "Locations", emoji: "📍", done: "Been", todo: "to visit",
+    fields: [{ key: "area", label: "Where (city, area)" }, { key: "kind", label: "Kind (park, museum…)" }, { key: "season", label: "Best time" }] },
+];
+const listTypeOf = (l) => LIST_TYPES.find((t) => t.key === (l && l.list_type)) || LIST_TYPES[0];
+// Guess a type from a new list's name ("Movies with the Guys" → movies).
+function listsGuessType(name) {
+  const n = (name || "").toLowerCase();
+  const rules = [["movies", /movie|film/], ["tv", /\btv\b|show|series/], ["music", /music|album|song|playlist/], ["books", /book|read/],
+    ["restaurants", /restaurant|eat|food|dinner|brunch|bar\b|coffee/], ["articles", /article|essay|link/], ["places", /place|trip|travel|visit|park|hike|museum/]];
+  const hit = rules.find(([, re]) => re.test(n));
+  return hit ? hit[0] : "generic";
+}
+function listTypeOptionsHtml(cur) {
+  return LIST_TYPES.map((t) => `<option value="${t.key}"${t.key === cur ? " selected" : ""}>${t.emoji} ${t.label}</option>`).join("");
+}
+function listFieldInputHtml(f, value, cls) {
+  const v = value || "";
+  if (f.options) {
+    return `<select class="${cls}" data-field="${f.key}" aria-label="${escList(f.label)}"><option value="">${escList(f.label)}…</option>${
+      f.options.map((o) => `<option${o === v ? " selected" : ""}>${escList(o)}</option>`).join("")}${
+      v && !f.options.includes(v) ? `<option selected>${escList(v)}</option>` : ""}</select>`;
+  }
+  return `<input type="text" class="${cls}" data-field="${f.key}" value="${escList(v)}" placeholder="${escList(f.label)}" maxlength="200" autocomplete="off" />`;
+}
+function listReadDetails(root, cls, base) {
+  const out = { ...(base || {}) };
+  root.querySelectorAll("." + cls).forEach((el) => {
+    const v = el.value.trim();
+    if (v) out[el.dataset.field] = v; else delete out[el.dataset.field];
+  });
+  return out;
+}
+function listDetailsLine(type, details) {
+  const d = details || {};
+  return type.fields.filter((f) => d[f.key]).map((f) => escList((f.prefix || "") + d[f.key])).join(" · ");
+}
 const LISTS_SHOW_DONE_KEY = "lists.showDone";
 
 const escList = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -62,8 +117,8 @@ async function loadListsData() {
   let res;
   try {
     res = await withTimeout(Promise.all([
-      sb.from("lists").select("id, name, emoji, created_at").order("name"),
-      sb.from("list_items").select("id, list_id, title, url, notes, done, done_at, created_at").order("created_at", { ascending: false }),
+      sb.from("lists").select("id, name, emoji, list_type, created_at").order("name"),
+      sb.from("list_items").select(LIST_ITEM_COLS).order("created_at", { ascending: false }),
     ]), 15000, "Loading lists");
   } catch (e) {
     loading.textContent = e.message;
@@ -88,6 +143,8 @@ async function loadListsData() {
     listsSelectedId = listsAll.some((l) => l.id === wanted) ? wanted : (listsAll[0] ? listsAll[0].id : null);
   }
   document.getElementById("listsShowDone").checked = listsStore.get(LISTS_SHOW_DONE_KEY) !== "0";
+  const newType = document.getElementById("listsNewType");
+  if (!newType.options.length) newType.innerHTML = listTypeOptionsHtml("generic");
   renderLists();
 }
 
@@ -113,14 +170,19 @@ function renderListsSidebar() {
     el.innerHTML = `<div class="journal-empty">No lists yet. Make your first one below.</div>`;
     return;
   }
-  el.innerHTML = listsAll.map((l) => {
-    const items = listItemsAll.filter((i) => i.list_id === l.id);
-    const open = items.filter((i) => !i.done).length;
-    return `<button type="button" class="lists-nav-btn${l.id === listsSelectedId ? " active" : ""}" data-id="${l.id}">
-      <span class="lists-nav-emoji">${escList(l.emoji || "📋")}</span>
-      <span class="lists-nav-name">${escList(l.name)}</span>
-      <span class="lists-nav-count" title="${open} to go of ${items.length}">${open}</span>
-    </button>`;
+  // Grouped by type, in LIST_TYPES order.
+  el.innerHTML = LIST_TYPES.map((t) => {
+    const lists = listsAll.filter((l) => listTypeOf(l).key === t.key);
+    if (!lists.length) return "";
+    return `<div class="lists-nav-group">${t.emoji} ${escList(t.label)}</div>` + lists.map((l) => {
+      const items = listItemsAll.filter((i) => i.list_id === l.id);
+      const open = items.filter((i) => !i.done).length;
+      return `<button type="button" class="lists-nav-btn${l.id === listsSelectedId ? " active" : ""}" data-id="${l.id}">
+        <span class="lists-nav-emoji">${escList(l.emoji || t.emoji)}</span>
+        <span class="lists-nav-name">${escList(l.name)}</span>
+        <span class="lists-nav-count" title="${open} ${t.todo} of ${items.length}">${open}</span>
+      </button>`;
+    }).join("");
   }).join("");
 }
 
@@ -132,44 +194,60 @@ function renderListMain() {
   empty.classList.toggle("hidden", !!list);
   if (!list) return;
 
-  document.getElementById("listsTitleEmoji").textContent = list.emoji || "📋";
+  const type = listTypeOf(list);
+  document.getElementById("listsTitleEmoji").textContent = list.emoji || type.emoji;
   document.getElementById("listsTitleName").textContent = list.name;
+  document.getElementById("listsTypeSelect").innerHTML = listTypeOptionsHtml(type.key);
+  const addDetails = document.getElementById("listsAddDetails");
+  if (addDetails.dataset.type !== type.key) {
+    addDetails.dataset.type = type.key;
+    addDetails.innerHTML = type.fields.map((f) => listFieldInputHtml(f, "", "lists-add-field")).join("");
+  }
 
   const q = document.getElementById("listsFilter").value.trim().toLowerCase();
   const showDone = document.getElementById("listsShowDone").checked;
   const all = listItemsAll.filter((i) => i.list_id === list.id);
   const doneCount = all.filter((i) => i.done).length;
   let items = all.filter((i) => showDone || !i.done);
-  if (q) items = items.filter((i) => [i.title, i.notes, i.url].some((v) => (v || "").toLowerCase().includes(q)));
+  if (q) items = items.filter((i) => [i.title, i.notes, i.url, ...Object.values(i.details || {})].some((v) => String(v || "").toLowerCase().includes(q)));
   // To-do first (newest on top), then done (most recently done on top).
   items.sort((a, b) =>
     (a.done - b.done) ||
     (a.done ? String(b.done_at || "").localeCompare(String(a.done_at || "")) : String(b.created_at).localeCompare(String(a.created_at))));
 
   document.getElementById("listsCount").textContent =
-    `${all.length - doneCount} to go · ${doneCount} done` + (q ? ` · showing ${items.length}` : "");
+    `${all.length - doneCount} ${type.todo} · ${doneCount} ${type.done.toLowerCase()}` + (q ? ` · showing ${items.length}` : "");
 
   const ul = document.getElementById("listsItems");
   if (!items.length) {
     ul.innerHTML = `<li class="journal-empty lists-empty">${all.length ? "Nothing matches." : "Nothing on this list yet. Add something above."}</li>`;
     return;
   }
-  ul.innerHTML = items.map((i) => (i.id === listsEditingItemId ? listItemEditHtml(i) : listItemHtml(i))).join("");
+  ul.innerHTML = items.map((i) => (i.id === listsEditingItemId ? listItemEditHtml(i, type) : listItemHtml(i, type))).join("");
   if (listsEditingItemId) {
     const t = ul.querySelector(".lists-edit-title");
     if (t) t.focus();
   }
 }
 
-function listItemHtml(i) {
+function listItemHtml(i, type) {
   const host = i.url ? listsHost(i.url) : "";
+  const meta = listDetailsLine(type, i.details);
+  // Rating shows once something is done (not on generic lists).
+  let rating = "";
+  if (i.done && type.key !== "generic") {
+    rating = `<div class="lists-rating" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) =>
+      `<button type="button" class="lists-star${i.rating >= n ? " on" : ""}" data-stars="${n}" aria-label="${n} star${n === 1 ? "" : "s"}">★</button>`).join("")}</div>`;
+  }
   const title = i.url
     ? `<a href="${escList(i.url)}" target="_blank" rel="noopener noreferrer" class="lists-item-title">${escList(i.title)}</a>`
     : `<span class="lists-item-title">${escList(i.title)}</span>`;
   return `<li class="lists-item${i.done ? " is-done" : ""}" data-id="${i.id}">
-    <input type="checkbox" class="lists-item-done" ${i.done ? "checked" : ""} aria-label="Mark done" />
+    <input type="checkbox" class="lists-item-done" ${i.done ? "checked" : ""} aria-label="Mark ${type.done.toLowerCase()}" title="${type.done}" />
     <div class="lists-item-body">
       <div class="lists-item-line">${title}${host ? `<span class="lists-item-host">${escList(host)}</span>` : ""}</div>
+      ${meta ? `<div class="lists-item-meta">${meta}</div>` : ""}
+      ${rating}
       ${i.notes ? `<div class="lists-item-notes">${escList(i.notes)}</div>` : ""}
     </div>
     <div class="lists-item-actions">
@@ -179,11 +257,12 @@ function listItemHtml(i) {
   </li>`;
 }
 
-function listItemEditHtml(i) {
+function listItemEditHtml(i, type) {
   return `<li class="lists-item is-editing" data-id="${i.id}">
     <form class="lists-edit-form">
       <input type="text" class="lists-edit-title" value="${escList(i.title)}" placeholder="Name" maxlength="300" required />
       <input type="text" inputmode="url" class="lists-edit-url" value="${escList(i.url || "")}" placeholder="Link (optional)" maxlength="2000" />
+      ${type.fields.length ? `<div class="lists-edit-details">${type.fields.map((f) => listFieldInputHtml(f, (i.details || {})[f.key], "lists-edit-field")).join("")}</div>` : ""}
       <textarea class="lists-edit-notes" rows="2" placeholder="Notes (optional)" maxlength="4000">${escList(i.notes || "")}</textarea>
       <div class="lists-edit-actions">
         <button type="submit" class="lists-primary">Save</button>
@@ -221,15 +300,34 @@ document.getElementById("listsNewForm").addEventListener("submit", async (e) => 
     return;
   }
   status.textContent = "";
-  const { data, error } = await sb.from("lists").insert({ name, emoji }).select("id, name, emoji, created_at").single();
+  const list_type = document.getElementById("listsNewType").value || "generic";
+  const { data, error } = await sb.from("lists").insert({ name, emoji, list_type }).select("id, name, emoji, list_type, created_at").single();
   if (error) { status.textContent = "Couldn't create it: " + error.message; return; }
   input.value = "";
+  listsNewTypeTouched = false;
+  document.getElementById("listsNewType").value = "generic";
   listsAll.push(data);
   listsAll.sort((a, b) => a.name.localeCompare(b.name));
   listsSelectedId = data.id;
   listsStore.set(LISTS_SELECTED_KEY, String(data.id));
   renderLists();
   document.getElementById("listsItemUrl").focus();
+});
+
+let listsNewTypeTouched = false;
+document.getElementById("listsNewType").addEventListener("change", () => { listsNewTypeTouched = true; });
+document.getElementById("listsNewName").addEventListener("input", (e) => {
+  if (!listsNewTypeTouched) document.getElementById("listsNewType").value = listsGuessType(listsSplitEmoji(e.target.value).name);
+});
+
+document.getElementById("listsTypeSelect").addEventListener("change", async (e) => {
+  const list = currentList();
+  if (!list) return;
+  const list_type = e.target.value;
+  const { error } = await sb.from("lists").update({ list_type }).eq("id", list.id);
+  if (error) { alert("Couldn't change the type: " + error.message); renderListMain(); return; }
+  list.list_type = list_type; // item details are kept, so switching back restores them
+  renderLists();
 });
 
 document.getElementById("listsRenameBtn").addEventListener("click", async () => {
@@ -317,9 +415,10 @@ document.getElementById("listsAddForm").addEventListener("submit", async (e) => 
   }
   if (!title) { btn.disabled = false; listsAddStatus.textContent = "Add a name or a link."; listsTitleEl.focus(); return; }
   const notes = document.getElementById("listsItemNotes").value.trim() || null;
+  const details = listReadDetails(document.getElementById("listsAddDetails"), "lists-add-field");
   const { data, error } = await sb.from("list_items")
-    .insert({ list_id: list.id, title, url, notes })
-    .select("id, list_id, title, url, notes, done, done_at, created_at").single();
+    .insert({ list_id: list.id, title, url, notes, details })
+    .select(LIST_ITEM_COLS).single();
   btn.disabled = false;
   if (error) { listsAddStatus.textContent = "Couldn't add it: " + error.message; return; }
   listItemsAll.unshift(data);
@@ -350,6 +449,16 @@ document.getElementById("listsItems").addEventListener("click", async (e) => {
   if (!li) return;
   const item = listItemsAll.find((i) => i.id === Number(li.dataset.id));
   if (!item) return;
+  const star = e.target.closest(".lists-star");
+  if (star) {
+    const n = Number(star.dataset.stars);
+    const rating = item.rating === n ? null : n; // click the current rating to clear it
+    const { error } = await sb.from("list_items").update({ rating }).eq("id", item.id);
+    if (error) { alert("Couldn't save: " + error.message); return; }
+    item.rating = rating;
+    renderListMain();
+    return;
+  }
   if (e.target.closest(".lists-item-edit")) {
     listsEditingItemId = item.id;
     renderListMain();
@@ -374,7 +483,11 @@ document.getElementById("listsItems").addEventListener("submit", async (e) => {
   const title = e.target.querySelector(".lists-edit-title").value.trim();
   const rawUrl = e.target.querySelector(".lists-edit-url").value.trim();
   if (!title) return;
-  const patch = { title, url: rawUrl ? listsFullUrl(rawUrl) : null, notes: e.target.querySelector(".lists-edit-notes").value.trim() || null };
+  const patch = {
+    title, url: rawUrl ? listsFullUrl(rawUrl) : null,
+    notes: e.target.querySelector(".lists-edit-notes").value.trim() || null,
+    details: listReadDetails(e.target, "lists-edit-field", item.details),
+  };
   const { error } = await sb.from("list_items").update(patch).eq("id", item.id);
   if (error) { alert("Couldn't save: " + error.message); return; }
   Object.assign(item, patch);

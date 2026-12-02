@@ -60,8 +60,8 @@ async function loadTodayData() {
     sb.from("prayer_requests").select("*, prayer_request_people(people(id, name))").is("answered_at", null).order("pray_on", { ascending: true }),
     // Every cause ever logged (not just today's) so a recurring one like "Sabbath" is a one-click chip.
     sb.from("rule_of_life_disruptions").select("id, log_date, cause").order("id", { ascending: true }),
-    // All-time (one small row per day) so the check-in patterns can line it up with the tags above.
-    sb.from("consumption_checkins").select("*").order("log_date", { ascending: true }),
+    // All-time anytime check-ins so the patterns can line days up with the tags above.
+    sb.from("checkins").select("id, checked_at, log_date, mood, areas, note").order("checked_at", { ascending: true }),
     // This week's meal plan (family-shared, House → Meals) — today plus the next six days.
     sb.from("meal_plan").select("*, recipes(id, title, url)")
       .gte("plan_date", todayStr).lte("plan_date", toLocalDateStr(addDaysLocal(new Date(), MEALS_AHEAD_DAYS - 1)))
@@ -86,7 +86,7 @@ async function loadTodayData() {
     return;
   }
 
-  const [practicesRes, habitLogRes, peopleRes, openingsRes, businessesRes, logRes, planRes, prayersRes, disruptionsRes, consumptionRes, mealPlanRes, mealAwayRes] = results;
+  const [practicesRes, habitLogRes, peopleRes, openingsRes, businessesRes, logRes, planRes, prayersRes, disruptionsRes, checkinsRes, mealPlanRes, mealAwayRes] = results;
   todayData = {
     practices: practicesRes.data,
     habitLog: habitLogRes.data,
@@ -97,7 +97,7 @@ async function loadTodayData() {
     planRows: planRes.data,
     prayers: prayersRes.data,
     disruptions: disruptionsRes.data,
-    consumption: consumptionRes.data,
+    checkins: checkinsRes.data,
     mealPlan: mealPlanRes.data,
     mealAway: new Set((mealAwayRes.data || []).map((a) => a.away_date)),
   };
@@ -114,7 +114,7 @@ function renderTodayDashboard() {
   renderTodayGreeting(now);
   renderTodayHabits(now, todayStr);
   renderTodayHappened(todayStr);
-  renderTodayConsumption(todayStr);
+  renderTodayCheckins(todayStr);
   renderTodayCheckinPatterns();
   renderTodayBirthdays(now);
   renderTodayPrayers(now);
@@ -982,7 +982,7 @@ document.getElementById("todayHealthOpenBtn").addEventListener("click", () => {
 
 // ---------- what happened today (rule_of_life_disruptions) ----------
 // Moved here from the Habits tab, which still shows the 14-day "What's Getting In The Way"
-// trends. Now part of the merged Daily check-in, and doubles as the consumption "what was
+// trends. Now part of the Check-in panel, and doubles as the "what was
 // going on?" note: anything saved becomes a reusable tag. Today's tags sit on top (solid,
 // removable); every tag ever saved (groupCauses in spiritual.js, most-used first) shows
 // below as a one-tap dashed chip, minus today's.
@@ -1057,124 +1057,170 @@ document.getElementById("todayHappenedCause").addEventListener("keydown", (e) =>
   if (e.key === "Enter") { e.preventDefault(); logTodayHappened(); }
 });
 
-// ---------- consumption check-in (consumption_checkins) ----------
-// One row per day: an honest "did I overdo it?" plus optional areas and a note.
-// The 7-day strip is there to notice patterns, not to keep score.
-const CONSUMPTION_LEVELS = [
-  { key: "mindful", emoji: "🙂", label: "Kept it in check" },
-  { key: "a_bit_much", emoji: "😬", label: "A bit much" },
-  { key: "overdid_it", emoji: "🫠", label: "Overdid it" },
+// ---------- anytime check-ins (checkins) ----------
+// "How am I doing?" as often as you like (replaced the once-a-day consumption check-in on
+// 2026-12-01; those 8 days were carried over as evening check-ins). Each check-in is a 1–5
+// mood with optional areas and a note. Today shows today's timeline; the 7-day strip and the
+// Patterns block use each day's average.
+const CHECKIN_MOODS = [
+  { v: 1, emoji: "😣", label: "Struggling" },
+  { v: 2, emoji: "😕", label: "Meh" },
+  { v: 3, emoji: "😐", label: "Okay" },
+  { v: 4, emoji: "🙂", label: "Good" },
+  { v: 5, emoji: "😄", label: "Great" },
 ];
-const CONSUMPTION_AREAS = ["Food", "Sweets & snacks", "Drinks", "Screens", "Spending"];
-const CONSUMPTION_DAYS = 7;
+const CHECKIN_AREAS = ["Sleep", "Energy", "Stress", "Mood", "People", "Food", "Sweets & snacks", "Drinks", "Screens", "Spending"];
+const CHECKIN_DAYS = 7;
+const CHECKIN_EDIT_MS = 30 * 60 * 1000; // the latest check-in stays open for areas/note this long
+let checkinNoteTimer = null;
 
-function consumptionWindowStart() {
-  const d = new Date();
-  d.setDate(d.getDate() - (CONSUMPTION_DAYS - 1));
-  return d;
+const checkinMood = (v) => CHECKIN_MOODS.find((m) => m.v === Math.round(v)) || null;
+function checkinDayAverages() {
+  const byDay = new Map();
+  (todayData.checkins || []).forEach((c) => {
+    if (!byDay.has(c.log_date)) byDay.set(c.log_date, []);
+    byDay.get(c.log_date).push(c.mood);
+  });
+  return new Map([...byDay].map(([d, ms]) => [d, { avg: ms.reduce((t, x) => t + x, 0) / ms.length, n: ms.length, moods: ms }]));
 }
+function checkinAgo(iso) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.floor(mins / 60);
+  return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
+}
+const checkinTime = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-function renderTodayConsumption(todayStr) {
-  const rows = todayData.consumption || [];
-  const today = rows.find((r) => r.log_date === todayStr);
+function renderTodayCheckins(todayStr) {
   const el = document.getElementById("todayConsumption");
+  // The 60s refresh shouldn't wipe a note mid-typing.
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  const all = todayData.checkins || [];
+  const todays = all.filter((c) => c.log_date === todayStr).sort((a, b) => b.checked_at.localeCompare(a.checked_at));
+  const latest = all.length ? all.reduce((m, c) => (c.checked_at > m.checked_at ? c : m)) : null;
+  const editable = todays[0] && Date.now() - new Date(todays[0].checked_at).getTime() < CHECKIN_EDIT_MS ? todays[0] : null;
 
-  const levelBtns = CONSUMPTION_LEVELS.map((l) => `
-    <button type="button" class="consumption-level${today?.level === l.key ? " active level-" + l.key : ""}" data-level="${l.key}" aria-pressed="${today?.level === l.key}">
-      <span class="consumption-emoji">${l.emoji}</span><span>${l.label}</span>
+  const moodBtns = CHECKIN_MOODS.map((m) => `
+    <button type="button" class="checkin-mood mood-${m.v}" data-mood="${m.v}">
+      <span class="consumption-emoji">${m.emoji}</span><span>${m.label}</span>
     </button>`).join("");
 
   let details = "";
-  if (today) {
-    const areas = new Set(today.areas || []);
+  if (editable) {
+    const areas = new Set(editable.areas || []);
+    const m = checkinMood(editable.mood);
     details = `
-      <div class="consumption-details">
-        <div class="consumption-sub">${today.level === "mindful" ? "Anything you had to work at?" : "Where did it show up?"} <span class="hint">optional</span></div>
+      <div class="consumption-details" data-id="${editable.id}">
+        <div class="consumption-sub">${m.emoji} ${m.label} at ${checkinTime(editable.checked_at)}. What's playing into it? <span class="hint">optional</span></div>
         <div class="consumption-areas">
-          ${CONSUMPTION_AREAS.map((a) => `<button type="button" class="consumption-area${areas.has(a) ? " active" : ""}" data-area="${escHtml(a)}">${escHtml(a)}</button>`).join("")}
+          ${CHECKIN_AREAS.map((a) => `<button type="button" class="consumption-area${areas.has(a) ? " active" : ""}" data-area="${escHtml(a)}">${escHtml(a)}</button>`).join("")}
         </div>
-        ${today.note ? `<div class="consumption-legacy-note">Note: ${escHtml(today.note)}</div>` : ""}
-        <button type="button" id="todayConsumptionClear" class="consumption-clear">Clear today's check-in</button>
+        <input type="text" class="checkin-note" maxlength="500" placeholder="A few words (optional)" value="${escHtml(editable.note || "")}" />
       </div>`;
   }
 
+  const timeline = todays.filter((c) => c !== editable).map((c) => {
+    const m = checkinMood(c.mood);
+    const extra = [(c.areas || []).join(", "), c.note].filter(Boolean).map(escHtml).join(" — ");
+    return `<li class="checkin-entry" data-id="${c.id}">
+      <span class="checkin-entry-time">${checkinTime(c.checked_at)}</span>
+      <span class="checkin-entry-mood mood-${c.mood}">${m.emoji} ${m.label}</span>
+      ${extra ? `<span class="checkin-entry-extra">${extra}</span>` : ""}
+      <button type="button" class="checkin-entry-delete" aria-label="Delete check-in">&times;</button>
+    </li>`;
+  }).join("");
+
+  const avgs = checkinDayAverages();
   const days = [];
-  for (let i = CONSUMPTION_DAYS - 1; i >= 0; i--) {
+  for (let i = CHECKIN_DAYS - 1; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     const ds = toLocalDateStr(d);
-    const row = rows.find((r) => r.log_date === ds);
-    const lvl = CONSUMPTION_LEVELS.find((l) => l.key === row?.level);
+    const day = avgs.get(ds);
+    const m = day && checkinMood(day.avg);
     const tags = todayData.disruptions.filter((x) => x.log_date === ds).map((x) => x.cause);
-    if (row?.note) tags.push(row.note);
-    days.push(`<div class="consumption-day${ds === todayStr ? " is-today" : ""}" title="${escHtml(d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }))}: ${lvl ? lvl.label : "not logged"}${tags.length ? " — " + escHtml(tags.join(", ")) : ""}">
-      <span class="consumption-dot${row ? " level-" + row.level : ""}"></span>
+    days.push(`<div class="consumption-day${ds === todayStr ? " is-today" : ""}" title="${escHtml(d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }))}: ${day ? `${m.label} (avg ${day.avg.toFixed(1)} of 5, ${day.n} check-in${day.n === 1 ? "" : "s"})` : "no check-ins"}${tags.length ? " — " + escHtml(tags.join(", ")) : ""}">
+      <span class="consumption-dot${m ? " mood-" + m.v : ""}"></span>
       <span class="consumption-day-name">${d.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
     </div>`);
   }
-  const logged = rows.filter((r) => r.log_date >= toLocalDateStr(consumptionWindowStart()));
-  const inCheck = logged.filter((r) => r.level === "mindful").length;
-  const summary = logged.length ? `${inCheck} of ${logged.length} logged day${logged.length === 1 ? "" : "s"} in check this week` : "Nothing logged this week yet";
+  const weekStart = (() => { const d = new Date(); d.setDate(d.getDate() - (CHECKIN_DAYS - 1)); return toLocalDateStr(d); })();
+  const week = all.filter((c) => c.log_date >= weekStart);
+  const summary = week.length
+    ? `${week.length} check-in${week.length === 1 ? "" : "s"} this week · avg ${(week.reduce((t, c) => t + c.mood, 0) / week.length).toFixed(1)} of 5`
+    : "No check-ins this week yet";
 
   el.innerHTML = `
-    <div class="consumption-levels">${levelBtns}</div>
+    <div class="checkin-last hint">${latest ? `Last check-in ${checkinAgo(latest.checked_at)}` : "No check-ins yet"}</div>
+    <div class="consumption-levels checkin-moods">${moodBtns}</div>
     ${details}
+    ${timeline ? `<ul class="checkin-timeline">${timeline}</ul>` : ""}
     <div class="consumption-week">
       <div class="consumption-days">${days.join("")}</div>
       <span class="consumption-summary">${summary}</span>
     </div>`;
 
-  el.querySelectorAll(".consumption-level").forEach((btn) => {
-    btn.addEventListener("click", () => saveTodayConsumption({ level: btn.dataset.level }));
+  el.querySelectorAll(".checkin-mood").forEach((btn) => {
+    btn.addEventListener("click", () => addCheckin(Number(btn.dataset.mood)));
   });
   el.querySelectorAll(".consumption-area").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const areas = new Set(today.areas || []);
+      const areas = new Set(editable.areas || []);
       areas.has(btn.dataset.area) ? areas.delete(btn.dataset.area) : areas.add(btn.dataset.area);
-      saveTodayConsumption({ areas: CONSUMPTION_AREAS.filter((a) => areas.has(a)) });
+      updateCheckin(editable, { areas: CHECKIN_AREAS.filter((a) => areas.has(a)) });
     });
   });
-  document.getElementById("todayConsumptionClear")?.addEventListener("click", clearTodayConsumption);
+  const note = el.querySelector(".checkin-note");
+  if (note) {
+    const save = () => { clearTimeout(checkinNoteTimer); const v = note.value.trim() || null; if (v !== (editable.note || null)) updateCheckin(editable, { note: v }, true); };
+    note.addEventListener("input", () => { clearTimeout(checkinNoteTimer); checkinNoteTimer = setTimeout(save, 800); });
+    note.addEventListener("blur", save);
+    note.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); note.blur(); } });
+  }
+  el.querySelectorAll(".checkin-entry-delete").forEach((btn) => {
+    btn.addEventListener("click", () => deleteCheckin(Number(btn.closest(".checkin-entry").dataset.id)));
+  });
 }
 
-async function saveTodayConsumption(patch) {
+async function addCheckin(mood) {
   const todayStr = todayLocalStr();
-  const existing = (todayData.consumption || []).find((r) => r.log_date === todayStr);
-  const row = {
-    log_date: todayStr,
-    level: existing?.level || "mindful",
-    areas: existing?.areas || [],
-    note: existing?.note ?? null,
-    ...patch,
-    updated_at: new Date().toISOString(),
-  };
-  const { data, error } = await sb.from("consumption_checkins").upsert(row, { onConflict: "owner_email,log_date" }).select().single();
+  const { data, error } = await sb.from("checkins").insert({ mood, log_date: todayStr, checked_at: new Date().toISOString() }).select().single();
   if (error) { alert("Failed to save check-in: " + error.message); return; }
-  todayData.consumption = (todayData.consumption || []).filter((r) => r.log_date !== todayStr).concat(data);
-  renderTodayConsumption(todayStr);
+  todayData.checkins = (todayData.checkins || []).concat(data);
+  renderTodayCheckins(todayStr);
   renderTodayCheckinPatterns();
 }
 
-async function clearTodayConsumption() {
-  const todayStr = todayLocalStr();
-  const { error } = await sb.from("consumption_checkins").delete().eq("log_date", todayStr);
-  if (error) { alert("Failed to clear: " + error.message); return; }
-  todayData.consumption = (todayData.consumption || []).filter((r) => r.log_date !== todayStr);
-  renderTodayConsumption(todayStr);
+async function updateCheckin(row, patch, quiet) {
+  const { error } = await sb.from("checkins").update(patch).eq("id", row.id);
+  if (error) { alert("Failed to save check-in: " + error.message); return; }
+  Object.assign(row, patch);
+  if (!quiet) renderTodayCheckins(todayLocalStr());
   renderTodayCheckinPatterns();
 }
 
-// ---------- check-in patterns (tags × consumption) ----------
-// Lines up each saved tag with the consumption level logged that same day, so things like
-// "stressed" or "travel" days that tend to run high stand out. Needs a few days with both.
+async function deleteCheckin(id) {
+  if (!confirm("Delete this check-in?")) return;
+  const { error } = await sb.from("checkins").delete().eq("id", id);
+  if (error) { alert("Failed to delete: " + error.message); return; }
+  todayData.checkins = (todayData.checkins || []).filter((c) => c.id !== id);
+  renderTodayCheckins(todayLocalStr());
+  renderTodayCheckinPatterns();
+}
+
+// ---------- check-in patterns (tags × how the day went) ----------
+// Lines up each saved tag with that day's average check-in, so things like "stressed" or
+// "travel" days that tend to run low stand out. Needs a few days with both.
 const PATTERN_MIN_DAYS = 3; // days with a check-in AND at least one tag before showing anything
 const PATTERN_MIN_TAG_DAYS = 2; // a tag needs this many checked-in days to get a row
 const PATTERN_ROWS = 6;
+const PATTERN_GAP = 0.5; // how far from the overall average (on the 1–5 scale) to flag a tag
 
 function renderTodayCheckinPatterns() {
   const el = document.getElementById("todayCheckinPatterns");
   if (!el || !todayData) return;
-  const levelByDate = new Map((todayData.consumption || []).map((r) => [r.log_date, r.level]));
+  const avgs = checkinDayAverages();
 
   // tag key -> { label, dates:Set }, label = most-used spelling (same as groupCauses)
   const labels = new Map(groupCauses(todayData.disruptions).map((e) => [e.label.trim().toLowerCase(), e.label]));
@@ -1184,41 +1230,38 @@ function renderTodayCheckinPatterns() {
     const key = d.cause.trim().toLowerCase();
     if (!tags.has(key)) tags.set(key, { label: labels.get(key) || d.cause, dates: new Set() });
     tags.get(key).dates.add(d.log_date);
-    if (levelByDate.has(d.log_date)) taggedCheckinDays.add(d.log_date);
+    if (avgs.has(d.log_date)) taggedCheckinDays.add(d.log_date);
   });
 
   if (taggedCheckinDays.size < PATTERN_MIN_DAYS) {
-    el.innerHTML = `<div class="checkin-patterns-empty">📈 Patterns show up here once ${PATTERN_MIN_DAYS} days have both a consumption check-in and a tag
+    el.innerHTML = `<div class="checkin-patterns-empty">📈 Patterns show up here once ${PATTERN_MIN_DAYS} days have both a check-in and a tag
       <span class="hint">(${taggedCheckinDays.size} so far)</span>.</div>`;
     return;
   }
 
-  const allLevels = [...levelByDate.values()];
-  const isHigh = (l) => l === "a_bit_much" || l === "overdid_it";
-  const baseline = allLevels.filter(isHigh).length / allLevels.length;
+  const dayAvgs = [...avgs.values()].map((d) => d.avg);
+  const baseline = dayAvgs.reduce((t, x) => t + x, 0) / dayAvgs.length;
 
   const rows = [...tags.values()].map((t) => {
-    const levels = [...t.dates].map((ds) => levelByDate.get(ds)).filter(Boolean);
-    const counts = Object.fromEntries(CONSUMPTION_LEVELS.map((l) => [l.key, levels.filter((x) => x === l.key).length]));
-    const high = counts.a_bit_much + counts.overdid_it;
-    return { label: t.label, n: levels.length, counts, high, rate: levels.length ? high / levels.length : 0 };
+    const days = [...t.dates].map((ds) => avgs.get(ds)).filter(Boolean);
+    const counts = Object.fromEntries(CHECKIN_MOODS.map((m) => [m.v, days.filter((d) => Math.round(d.avg) === m.v).length]));
+    return { label: t.label, n: days.length, counts, avg: days.length ? days.reduce((s, d) => s + d.avg, 0) / days.length : 0 };
   }).filter((r) => r.n >= PATTERN_MIN_TAG_DAYS)
-    .sort((a, b) => b.rate - a.rate || b.n - a.n)
+    .sort((a, b) => a.avg - b.avg || b.n - a.n)
     .slice(0, PATTERN_ROWS);
 
-  const pct = (x) => Math.round(x * 100);
-  const flag = (r) => r.rate >= baseline + 0.2 ? `<span class="pattern-flag up">runs high</span>`
-    : r.rate <= baseline - 0.2 ? `<span class="pattern-flag down">usually in check</span>` : "";
-  const top = rows.find((r) => r.rate >= baseline + 0.2);
-  const teaser = top ? `“${escHtml(top.label)}” days tend to run high` : `${taggedCheckinDays.size} tagged days so far`;
+  const flag = (r) => r.avg <= baseline - PATTERN_GAP ? `<span class="pattern-flag up">runs low</span>`
+    : r.avg >= baseline + PATTERN_GAP ? `<span class="pattern-flag down">usually good</span>` : "";
+  const low = rows.find((r) => r.avg <= baseline - PATTERN_GAP);
+  const teaser = low ? `“${escHtml(low.label)}” days tend to run low` : `${taggedCheckinDays.size} tagged days so far`;
 
   const body = rows.length ? rows.map((r) => `
     <div class="pattern-row">
       <div class="pattern-label">${escHtml(r.label)} ${flag(r)}</div>
-      <div class="pattern-bar" title="${CONSUMPTION_LEVELS.map((l) => `${l.label}: ${r.counts[l.key]}`).join(" · ")}">
-        ${CONSUMPTION_LEVELS.map((l) => r.counts[l.key] ? `<span class="consumption-dot level-${l.key}" style="flex:${r.counts[l.key]}"></span>` : "").join("")}
+      <div class="pattern-bar" title="${CHECKIN_MOODS.map((m) => `${m.label}: ${r.counts[m.v]}`).join(" · ")}">
+        ${CHECKIN_MOODS.map((m) => r.counts[m.v] ? `<span class="consumption-dot mood-${m.v}" style="flex:${r.counts[m.v]}"></span>` : "").join("")}
       </div>
-      <div class="pattern-count">${r.high} of ${r.n} high</div>
+      <div class="pattern-count">avg ${r.avg.toFixed(1)} · ${r.n}d</div>
     </div>`).join("")
     : `<div class="hint">No tag has ${PATTERN_MIN_TAG_DAYS}+ checked-in days yet.</div>`;
 
@@ -1226,7 +1269,7 @@ function renderTodayCheckinPatterns() {
   el.innerHTML = `
     <details class="checkin-patterns"${wasOpen ? " open" : ""}>
       <summary><span>📈 Patterns</span> <span class="hint">${teaser}</span></summary>
-      <div class="pattern-baseline">Overall, ${pct(baseline)}% of checked-in days were “a bit much” or more. Bars show how days with each tag went.</div>
+      <div class="pattern-baseline">Overall, your days average ${baseline.toFixed(1)} of 5. Bars show how days with each tag went.</div>
       ${body}
     </details>`;
 }

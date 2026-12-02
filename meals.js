@@ -766,7 +766,10 @@ function renderMealsRecipes() {
     const last = cooked.reduce((m, p) => (p.plan_date > m ? p.plan_date : m), "");
     return { r, count: cooked.length, last, score: mealsRecipeScore(r.id) };
   })
-    .filter(({ r }) => !q || r.title.toLowerCase().includes(q) || (r.url || "").toLowerCase().includes(q) || (r.source_text || "").toLowerCase().includes(q));
+    .filter(({ r }) => !q || r.title.toLowerCase().includes(q) || (r.url || "").toLowerCase().includes(q) || (r.source_text || "").toLowerCase().includes(q)
+      || (r.styles || []).concat(r.functions || []).some((t) => t.toLowerCase().includes(q)))
+    .filter(({ r }) => recipeMatchesFilters(r));
+  renderRecipeFilters();
   const sort = document.getElementById("mealsRecipeSort").value;
   const byTitle = (a, b) => a.r.title.localeCompare(b.r.title);
   const byRecent = (a, b) => (b.last || "").localeCompare(a.last || "");
@@ -790,6 +793,7 @@ function renderMealsRecipes() {
         <div class="meals-recipe-main">
           <div class="meal-item-title">${mealsRecipeTitleHtml(r)} ${mealsScoreHtml(score)}</div>
           <div class="plan-item-macro">${escapeHtml(host)} · ${stats}</div>
+          ${recipeTagsHtml(r)}
           ${mealsRecipeTextHtml(r)}
         </div>
         <div class="meals-recipe-actions">
@@ -885,6 +889,7 @@ function renderRecipeDrawer() {
     ? `<a href="${escapeHtml(u.href)}" target="_blank" rel="noopener noreferrer">Open recipe ↗</a>`
     : "";
   document.getElementById("recipeDrawerText").innerHTML = mealsRecipeTextHtml(r);
+  renderRecipeCategories(r);
   // Someone else may have edited the notes; only refresh the box if it isn't being typed in.
   const notesEl = document.getElementById("recipeNotes");
   if (document.activeElement !== notesEl) notesEl.value = r.notes || "";
@@ -1346,5 +1351,115 @@ document.getElementById("mealDate").addEventListener("input", () => {
   if (!document.getElementById("mealDate").value) {
     document.getElementById("mealNoDate").checked = true;
     syncMealNoDate();
+  }
+});
+
+// ---------- recipe categories (type / style / function) ----------
+// Type = what kind of dish, one per recipe. Style = cuisine or flavor. Function = the job it
+// does for the family (a weeknight, the slow cooker, store-bought backup, company…).
+// Styles/functions are free text arrays; these presets show first, plus anything already used.
+const RECIPE_TYPES = [
+  { key: "main", label: "Main" }, { key: "side", label: "Side" }, { key: "soup", label: "Soup" },
+  { key: "bread", label: "Bread" }, { key: "breakfast", label: "Breakfast" },
+  { key: "dessert", label: "Dessert" }, { key: "snack", label: "Snack" },
+];
+const RECIPE_STYLE_PRESETS = ["American", "Comfort", "Italian", "Mexican", "Asian", "Indian", "Caribbean", "Mediterranean", "Fresh & light"];
+const RECIPE_FUNCTION_PRESETS = ["Weeknight", "Kid-friendly", "Sheet pan", "Slow cooker", "Instant Pot", "Store-bought", "Make-ahead", "Weekend project", "Company-worthy"];
+const recipeFilters = { type: "", style: "", fn: "" };
+
+function recipeTypeLabel(key) { return (RECIPE_TYPES.find((t) => t.key === key) || {}).label || ""; }
+function recipeOptions(presets, field) {
+  const used = new Set(mealsRecipes.flatMap((r) => r[field] || []));
+  return presets.concat([...used].filter((v) => !presets.includes(v)).sort());
+}
+function recipeMatchesFilters(r) {
+  return (!recipeFilters.type || r.meal_type === recipeFilters.type)
+    && (!recipeFilters.style || (r.styles || []).includes(recipeFilters.style))
+    && (!recipeFilters.fn || (r.functions || []).includes(recipeFilters.fn));
+}
+function recipeTagsHtml(r) {
+  const tags = [];
+  if (r.meal_type) tags.push(`<span class="recipe-tag type">${escapeHtml(recipeTypeLabel(r.meal_type))}</span>`);
+  (r.styles || []).forEach((t) => tags.push(`<span class="recipe-tag style">${escapeHtml(t)}</span>`));
+  (r.functions || []).forEach((t) => tags.push(`<span class="recipe-tag fn">${escapeHtml(t)}</span>`));
+  return tags.length ? `<div class="recipe-tags">${tags.join("")}</div>` : "";
+}
+
+function renderRecipeFilters() {
+  const el = document.getElementById("mealsRecipeFilters");
+  if (!el) return;
+  const count = (pred) => mealsRecipes.filter(pred).length;
+  const opt = (value, label, n, cur) => `<option value="${escapeHtml(value)}"${value === cur ? " selected" : ""}>${escapeHtml(label)}${n != null ? ` (${n})` : ""}</option>`;
+  const typeOpts = opt("", "All types", null, recipeFilters.type)
+    + RECIPE_TYPES.map((t) => [t, count((r) => r.meal_type === t.key)]).filter(([, n]) => n).map(([t, n]) => opt(t.key, t.label, n, recipeFilters.type)).join("");
+  const listOpts = (field, presets, cur, allLabel) => opt("", allLabel, null, cur)
+    + recipeOptions(presets, field).map((v) => [v, count((r) => (r[field] || []).includes(v))]).filter(([, n]) => n).map(([v, n]) => opt(v, v, n, cur)).join("");
+  const active = recipeFilters.type || recipeFilters.style || recipeFilters.fn;
+  const untagged = count((r) => !r.meal_type);
+  el.innerHTML = `
+    <select data-filter="type" aria-label="Filter by type">${typeOpts}</select>
+    <select data-filter="style" aria-label="Filter by style">${listOpts("styles", RECIPE_STYLE_PRESETS, recipeFilters.style, "Any style")}</select>
+    <select data-filter="fn" aria-label="Filter by function">${listOpts("functions", RECIPE_FUNCTION_PRESETS, recipeFilters.fn, "Any function")}</select>
+    ${active ? `<button type="button" class="recipe-filters-clear">Clear</button>` : ""}
+    ${untagged ? `<span class="hint">${untagged} not organized yet: open one to add a type</span>` : ""}`;
+}
+
+document.getElementById("mealsRecipeFilters").addEventListener("change", (e) => {
+  const f = e.target.dataset.filter;
+  if (!f) return;
+  recipeFilters[f] = e.target.value;
+  renderMealsRecipes();
+});
+document.getElementById("mealsRecipeFilters").addEventListener("click", (e) => {
+  if (!e.target.closest(".recipe-filters-clear")) return;
+  recipeFilters.type = recipeFilters.style = recipeFilters.fn = "";
+  renderMealsRecipes();
+});
+
+function renderRecipeCategories(r) {
+  const el = document.getElementById("recipeCategories");
+  const chips = (field, presets) => recipeOptions(presets, field).map((v) => {
+    const on = (r[field] || []).includes(v);
+    return `<button type="button" class="recipe-chip${on ? " on" : ""}" data-field="${field}" data-value="${escapeHtml(v)}" aria-pressed="${on}">${escapeHtml(v)}</button>`;
+  }).join("");
+  el.innerHTML = `
+    <div class="recipe-cat-row"><div class="recipe-cat-label">Type</div>
+      <div class="recipe-chips">${RECIPE_TYPES.map((t) => `<button type="button" class="recipe-chip${r.meal_type === t.key ? " on" : ""}" data-field="meal_type" data-value="${t.key}" aria-pressed="${r.meal_type === t.key}">${t.label}</button>`).join("")}</div></div>
+    <div class="recipe-cat-row"><div class="recipe-cat-label">Style <span class="hint">cuisine / flavor</span></div>
+      <div class="recipe-chips">${chips("styles", RECIPE_STYLE_PRESETS)}<button type="button" class="recipe-chip add" data-add="styles">+ Other</button></div></div>
+    <div class="recipe-cat-row"><div class="recipe-cat-label">Function <span class="hint">when it's the right call</span></div>
+      <div class="recipe-chips">${chips("functions", RECIPE_FUNCTION_PRESETS)}<button type="button" class="recipe-chip add" data-add="functions">+ Other</button></div></div>`;
+}
+
+async function saveRecipeCategory(r, patch) {
+  const before = { meal_type: r.meal_type, styles: r.styles, functions: r.functions };
+  Object.assign(r, patch);
+  renderRecipeCategories(r);
+  const { error } = await sb.from("recipes").update(patch).eq("id", r.id);
+  if (error) { Object.assign(r, before); renderRecipeCategories(r); alert("Couldn't save: " + error.message); return; }
+  renderMealsRecipes();
+}
+
+document.getElementById("recipeCategories").addEventListener("click", (e) => {
+  const btn = e.target.closest(".recipe-chip");
+  const r = btn && mealsRecipes.find((x) => x.id === mealsOpenRecipeId);
+  if (!r) return;
+  if (btn.dataset.add) {
+    const field = btn.dataset.add;
+    const raw = prompt(field === "styles" ? "New style (e.g. Thai, BBQ):" : "New function (e.g. Freezer meal, Leftovers):");
+    const v = (raw || "").trim();
+    if (!v) return;
+    const existing = recipeOptions(field === "styles" ? RECIPE_STYLE_PRESETS : RECIPE_FUNCTION_PRESETS, field)
+      .find((x) => x.toLowerCase() === v.toLowerCase()) || v;
+    if ((r[field] || []).includes(existing)) return;
+    saveRecipeCategory(r, { [field]: (r[field] || []).concat(existing) });
+    return;
+  }
+  const { field, value } = btn.dataset;
+  if (field === "meal_type") {
+    saveRecipeCategory(r, { meal_type: r.meal_type === value ? null : value });
+  } else {
+    const cur = r[field] || [];
+    saveRecipeCategory(r, { [field]: cur.includes(value) ? cur.filter((x) => x !== value) : cur.concat(value) });
   }
 });
