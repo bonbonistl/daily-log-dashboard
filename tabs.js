@@ -105,8 +105,10 @@ CONNECTIONS_SUBTABS.forEach((t) => {
 const HOME_SUBTABS = [
   { key: "frametv", btnId: "frametvSubtabBtn", contentId: "homeFrameTV" },
   { key: "meals", btnId: "mealsSubtabBtn", contentId: "homeMeals" },
+  { key: "groceries", btnId: "groceriesSubtabBtn", contentId: "homeGroceries" },
 ];
 let mealsTabLoaded = false;
+let groceriesTabLoaded = false;
 
 function activateHomeSubtab(key) {
   HOME_SUBTABS.forEach((t) => {
@@ -117,6 +119,10 @@ function activateHomeSubtab(key) {
   if (key === "meals" && !mealsTabLoaded) {
     mealsTabLoaded = true;
     loadMealsData();
+  }
+  if (key === "groceries" && !groceriesTabLoaded) {
+    groceriesTabLoaded = true;
+    loadGroceriesData();
   }
   updateUrlHash();
 }

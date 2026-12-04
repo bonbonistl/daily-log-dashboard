@@ -92,6 +92,10 @@ function daysUntilBirthday(p) {
   return Math.round((next - today) / (24 * 60 * 60 * 1000));
 }
 
+const personById = (id) => (id == null ? null : people.find((x) => String(x.id) === String(id)) || null);
+const spouseOf = (p) => personById(p.spouse_id);
+const hasMailingAddress = (p) => !!(p.address_line1 && p.address_line1.trim());
+
 const personLocation = (p) => [p.city, p.state, p.country].filter(Boolean).join(", ");
 // The location filter groups by state when there is one (most people are US), else country.
 const personRegion = (p) => p.state || p.country || "";
@@ -179,6 +183,10 @@ const PEOPLE_INFO_FILTERS = {
   no_linkedin: (p) => !p.linkedin_url,
   no_location: (p) => !personLocation(p),
   no_title: (p) => !p.title,
+  has_address: (p) => hasMailingAddress(p),
+  no_address: (p) => !hasMailingAddress(p),
+  married: (p) => !!spouseOf(p),
+  xmas: (p) => !!p.christmas_card,
 };
 
 function getVisiblePeople() {
@@ -200,7 +208,7 @@ function getVisiblePeople() {
     if (infoFilter && !infoFilter(p)) return false;
     if (!filterText) return true;
     const businessName = businessNameFor(p.business_id) || "";
-    const haystack = `${p.name} ${businessName} ${p.title || ""} ${personLocation(p)} ${p.email || ""}`.toLowerCase();
+    const haystack = `${p.name} ${businessName} ${p.title || ""} ${personLocation(p)} ${p.email || ""} ${spouseOf(p)?.name || ""}`.toLowerCase();
     return haystack.includes(filterText);
   });
 
@@ -215,6 +223,7 @@ function renderPeopleTable() {
   peopleTable.sync();
   peopleTable.setCount(0, people.length);
 
+  renderXmasList();
   if (!people.length) {
     bodyEl.innerHTML = `<tr><td colspan="7" class="journal-empty">No people tracked yet — add one above.</td></tr>`;
     return;
@@ -241,8 +250,9 @@ function renderPeopleTable() {
     return `
       <tr data-person-id="${p.id}">
         <td>
-          <button type="button" class="job-company-name-btn">${p.name}</button>
+          <button type="button" class="job-company-name-btn">${p.name}</button>${p.christmas_card ? ` <span title="On the Christmas card list">🎄</span>` : ""}
           ${p.title ? `<div class="job-table-sub">${p.title}</div>` : ""}
+          ${spouseOf(p) ? `<div class="job-table-sub person-spouse-sub">♥ ${escCrm(spouseOf(p).name)}</div>` : ""}
         </td>
         <td>${businessName ? businessName : `<span class="job-table-empty">—</span>`}</td>
         <td>${location || `<span class="job-table-empty">—</span>`}</td>
@@ -331,6 +341,12 @@ function openPersonDrawer(personId) {
   document.getElementById("personInstagram").value = person.instagram_url || "";
   document.getElementById("personEmail").value = person.email || "";
   document.getElementById("personPhone").value = person.phone || "";
+  document.getElementById("personSpouse").innerHTML = spouseSelectHtml(person);
+  document.getElementById("personAddress1").value = person.address_line1 || "";
+  document.getElementById("personAddress2").value = person.address_line2 || "";
+  document.getElementById("personPostal").value = person.postal_code || "";
+  document.getElementById("personXmas").checked = !!person.christmas_card;
+  updateCopySpouseAddressBtn();
   document.getElementById("personCity").value = person.city || "";
   document.getElementById("personState").value = person.state || "";
   document.getElementById("personCountry").value = person.country || "";
@@ -385,10 +401,24 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
     city: document.getElementById("personCity").value.trim() || null,
     state: document.getElementById("personState").value.trim() || null,
     country: document.getElementById("personCountry").value.trim() || null,
+    address_line1: document.getElementById("personAddress1").value.trim() || null,
+    address_line2: document.getElementById("personAddress2").value.trim() || null,
+    postal_code: document.getElementById("personPostal").value.trim() || null,
+    spouse_id: document.getElementById("personSpouse").value || null,
+    christmas_card: document.getElementById("personXmas").checked,
     birthday: document.getElementById("personBirthday").value.trim() || null,
   };
 
   if (!update.name) { alert("Name can't be empty."); return; }
+  const newSpouse = personById(update.spouse_id);
+  const current = personById(openPersonId);
+  if (newSpouse && newSpouse.spouse_id && String(newSpouse.spouse_id) !== String(openPersonId)) {
+    if (!confirm(`${newSpouse.name} is currently linked to ${spouseOf(newSpouse)?.name || "someone else"}. Link them to ${update.name} instead?`)) return;
+  }
+  // A card goes to the household, so putting one spouse on the list puts the couple on it.
+  if (update.christmas_card && current && !current.christmas_card && newSpouse && !newSpouse.christmas_card) {
+    await sb.from("people").update({ christmas_card: true }).eq("id", newSpouse.id);
+  }
 
   const { error } = await sb.from("people").update(update).eq("id", openPersonId);
   if (error) { alert("Failed to save contact details: " + error.message); return; }
@@ -398,6 +428,146 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
   if (typeof loadBusinessesData === "function" && typeof businessesLoadedOnce !== "undefined" && businessesLoadedOnce) loadBusinessesData();
   // The rail can be opened from the Today dashboard's birthdays — keep that in sync.
   if (typeof todayLoadedOnce !== "undefined" && todayLoadedOnce) loadTodayData();
+});
+
+// ---------- spouse + mailing address ----------
+function spouseSelectHtml(person) {
+  const others = people.filter((p) => String(p.id) !== String(person.id)).sort((a, b) => a.name.localeCompare(b.name));
+  return [
+    `<option value="">— none —</option>`,
+    ...others.map((p) => {
+      const taken = p.spouse_id && String(p.spouse_id) !== String(person.id) ? ` (married to ${escCrm(spouseOf(p)?.name || "someone")})` : "";
+      return `<option value="${p.id}" ${String(p.id) === String(person.spouse_id) ? "selected" : ""}>${escCrm(p.name)}${taken}</option>`;
+    }),
+  ].join("");
+}
+
+function updateCopySpouseAddressBtn() {
+  const spouse = personById(document.getElementById("personSpouse").value);
+  document.getElementById("personCopySpouseAddressBtn").classList.toggle("hidden", !(spouse && hasMailingAddress(spouse)));
+}
+document.getElementById("personSpouse").addEventListener("change", updateCopySpouseAddressBtn);
+
+document.getElementById("personCopySpouseAddressBtn").addEventListener("click", () => {
+  const spouse = personById(document.getElementById("personSpouse").value);
+  if (!spouse) return;
+  const set = (id, v) => { document.getElementById(id).value = v || ""; };
+  set("personAddress1", spouse.address_line1);
+  set("personAddress2", spouse.address_line2);
+  set("personCity", spouse.city);
+  set("personState", spouse.state);
+  set("personPostal", spouse.postal_code);
+  set("personCountry", spouse.country);
+});
+
+// ---------- Christmas card list (one row per household) ----------
+const DOMESTIC_COUNTRIES = ["", "us", "usa", "u.s.", "u.s.a.", "united states", "united states of america"];
+
+function addressLines(p) {
+  const cityLine = [[p.city, p.state].filter(Boolean).join(", "), p.postal_code].filter(Boolean).join(" ");
+  const country = (p.country || "").trim();
+  return [p.address_line1, p.address_line2, cityLine, DOMESTIC_COUNTRIES.includes(country.toLowerCase()) ? "" : country]
+    .map((x) => (x || "").trim()).filter(Boolean);
+}
+
+// "Justin & Lauren Thorp" when they share a last name, else both full names.
+function householdName(members) {
+  if (members.length === 1) return members[0].name;
+  const split = (n) => { const parts = n.trim().split(/\s+/); return { first: parts.slice(0, -1).join(" ") || parts[0], last: parts.length > 1 ? parts[parts.length - 1] : "" }; };
+  const [a, b] = members.map((m) => split(m.name));
+  if (a.last && a.last.toLowerCase() === b.last.toLowerCase()) return `${a.first} & ${b.first} ${a.last}`;
+  return `${members[0].name} & ${members[1].name}`;
+}
+
+function christmasHouseholds() {
+  const seen = new Set();
+  const households = [];
+  people.forEach((p) => {
+    if (seen.has(p.id)) return;
+    const spouse = spouseOf(p);
+    const members = spouse ? [p, spouse].sort((a, b) => a.name.localeCompare(b.name)) : [p];
+    if (!members.some((m) => m.christmas_card)) return;
+    members.forEach((m) => seen.add(m.id));
+    const addressFrom = members.find(hasMailingAddress) || null;
+    households.push({
+      members,
+      name: householdName(members),
+      addressFrom,
+      lines: addressFrom ? addressLines(addressFrom) : [],
+      sent: members.some((m) => m.christmas_card_sent_year === currentYear()),
+    });
+  });
+  return households.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function renderXmasList() {
+  const body = document.getElementById("xmasListBody");
+  if (!body) return;
+  const all = christmasHouseholds();
+  const unsentOnly = document.getElementById("xmasUnsentOnly").checked;
+  const shown = unsentOnly ? all.filter((h) => !h.sent) : all;
+  const sentCount = all.filter((h) => h.sent).length;
+  const missing = all.filter((h) => !h.addressFrom).length;
+  document.getElementById("xmasListCount").textContent = all.length
+    ? `${all.length} household${all.length === 1 ? "" : "s"} · ${sentCount} sent in ${currentYear()}${missing ? ` · ${missing} missing an address` : ""}`
+    : "";
+  if (!shown.length) {
+    body.innerHTML = `<tr><td colspan="3" class="journal-empty">${all.length ? "Everyone's card is sent 🎉" : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
+    return;
+  }
+  body.innerHTML = shown.map((h) => `
+    <tr data-person-ids="${h.members.map((m) => m.id).join(",")}">
+      <td>${h.members.map((m) => `<button type="button" class="job-company-name-btn xmas-person-btn" data-person-id="${m.id}">${escCrm(m.name)}</button>`).join(" &amp; ")}
+        ${h.name !== h.members.map((m) => m.name).join(" & ") ? `<div class="job-table-sub">${escCrm(h.name)}</div>` : ""}</td>
+      <td>${h.lines.length ? `<div class="xmas-address">${escCrm(h.lines.join("\n"))}</div>` : `<span class="xmas-missing">No address yet</span>`}</td>
+      <td class="job-table-pmf"><input type="checkbox" class="xmas-sent-checkbox" title="Card sent in ${currentYear()}" ${h.sent ? "checked" : ""} /></td>
+    </tr>`).join("");
+  body.querySelectorAll(".xmas-person-btn").forEach((btn) => btn.addEventListener("click", () => openPersonDrawer(btn.dataset.personId)));
+  body.querySelectorAll(".xmas-sent-checkbox").forEach((cb) => cb.addEventListener("change", () => setXmasSent(cb)));
+}
+
+async function setXmasSent(cb) {
+  cb.disabled = true;
+  const ids = cb.closest("[data-person-ids]").dataset.personIds.split(",");
+  const year = cb.checked ? currentYear() : null;
+  const { error } = await sb.from("people").update({ christmas_card_sent_year: year }).in("id", ids);
+  cb.disabled = false;
+  if (error) { alert("Failed to update: " + error.message); cb.checked = !cb.checked; return; }
+  ids.forEach((id) => { const p = personById(id); if (p) p.christmas_card_sent_year = year; });
+  renderXmasList();
+}
+
+document.getElementById("xmasUnsentOnly").addEventListener("change", renderXmasList);
+
+function xmasListForExport() {
+  const unsentOnly = document.getElementById("xmasUnsentOnly").checked;
+  return christmasHouseholds().filter((h) => h.addressFrom && (!unsentOnly || !h.sent));
+}
+
+document.getElementById("xmasCopyBtn").addEventListener("click", async () => {
+  const list = xmasListForExport();
+  if (!list.length) { alert("No addresses to copy yet."); return; }
+  const text = list.map((h) => [h.name, ...h.lines].join("\n")).join("\n\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    alert(`Copied ${list.length} address${list.length === 1 ? "" : "es"}.`);
+  } catch {
+    prompt("Copy these addresses:", text);
+  }
+});
+
+document.getElementById("xmasCsvBtn").addEventListener("click", () => {
+  const list = xmasListForExport();
+  if (!list.length) { alert("No addresses to export yet."); return; }
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["Name", "Address 1", "Address 2", "City", "State", "ZIP", "Country"],
+    ...list.map((h) => { const a = h.addressFrom; return [h.name, a.address_line1, a.address_line2, a.city, a.state, a.postal_code, a.country]; })];
+  const blob = new Blob([rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `christmas-cards-${currentYear()}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
 
 // ---------- person notes + prayer requests (per-person history in the rail) ----------

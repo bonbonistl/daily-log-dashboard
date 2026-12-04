@@ -64,6 +64,63 @@
     <div class="subtabs">
       <button class="subtab-btn active" id="frametvSubtabBtn">FrameTV</button>
       <button class="subtab-btn" id="mealsSubtabBtn">Meals</button>
+      <button class="subtab-btn" id="groceriesSubtabBtn">Groceries</button>
+    </div>
+
+    <div id="homeGroceries" class="subtab-content hidden">
+      <div id="groceriesLoading">Loading data…</div>
+      <div id="groceriesContent" class="hidden">
+        <section class="panel">
+          <div class="panel-heading-row">
+            <h2>Groceries <span class="hint">shared with your family</span></h2>
+            <span id="groceriesUpdatedAt" class="updated-at"></span>
+          </div>
+          <p class="hint drawer-hint">What you've actually bought, from Instacart receipts. To add more, ask Claude in chat to read your Instacart receipt emails and import them into LifeOS groceries — it calls <code>import_grocery_order</code> once per receipt, and re-importing the same order just updates it.</p>
+          <div id="groceryCards" class="cards"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading-row">
+            <h2>Buy Again Soon <span id="groceryDueCount" class="hint"></span></h2>
+            <span class="grocery-list-picker">
+              <label>Add to <select id="groceryListSelect"></select></label>
+              <button type="button" id="groceryAddAllDueBtn" class="hidden">Add all to list</button>
+            </span>
+          </div>
+          <p class="hint drawer-hint">Things you buy regularly where it's been about as long as usual since the last order.</p>
+          <div id="groceryDueList"></div>
+        </section>
+
+        <section class="panel">
+          <h2>What We Buy</h2>
+          <div class="table-filter-row">
+            <input type="text" id="groceryFilterInput" placeholder="Filter items…" />
+            <select id="groceryCategoryFilter"></select>
+            <label class="table-filter-checkbox"><input type="checkbox" id="groceryRepeatOnly" /> Bought more than once</label>
+            <span id="groceryTableCount" class="table-count"></span>
+          </div>
+          <table class="data-table" id="groceryTable">
+            <thead>
+              <tr>
+                <th class="sortable-th" data-sort="name">Item<span class="sort-indicator"></span></th>
+                <th class="sortable-th" data-sort="category">Category<span class="sort-indicator"></span></th>
+                <th class="sortable-th num" data-sort="times" title="Number of orders it was in">Orders<span class="sort-indicator"></span></th>
+                <th class="sortable-th num" data-sort="qty">Qty<span class="sort-indicator"></span></th>
+                <th class="sortable-th" data-sort="last">Last bought<span class="sort-indicator"></span></th>
+                <th class="sortable-th" data-sort="every" title="Typical days between orders">Every<span class="sort-indicator"></span></th>
+                <th class="sortable-th num" data-sort="price">Avg price<span class="sort-indicator"></span></th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="groceryTableBody"></tbody>
+          </table>
+
+          <details class="job-archive">
+            <summary>Orders <span id="groceryOrdersCount" class="hint"></span></summary>
+            <div id="groceryOrdersList"></div>
+          </details>
+        </section>
+      </div>
     </div>
 
     <div id="homeMeals" class="subtab-content hidden">
@@ -655,6 +712,10 @@
             <option value="no_linkedin">Missing LinkedIn</option>
             <option value="no_location">Missing location</option>
             <option value="no_title">Missing title</option>
+            <option value="has_address">Has mailing address</option>
+            <option value="no_address">Missing mailing address</option>
+            <option value="married">Married (spouse linked)</option>
+            <option value="xmas">On Christmas card list</option>
           </select>
           <span class="table-sort-controls">
             <label>Sort by <select id="peopleSortSelect"></select></label>
@@ -678,6 +739,20 @@
           </thead>
           <tbody id="peopleTableBody"></tbody>
         </table>
+
+        <details class="job-archive xmas-list" id="xmasList">
+          <summary>🎄 Christmas Card List <span id="xmasListCount" class="hint"></span></summary>
+          <p class="hint">One card per household — married couples are merged, using whichever of them has an address. Add people from their detail rail (“Send a Christmas card”). The Sent box resets itself each year.</p>
+          <div class="xmas-list-actions">
+            <button type="button" id="xmasCopyBtn">Copy addresses</button>
+            <button type="button" id="xmasCsvBtn">Download CSV (for labels)</button>
+            <label class="table-filter-checkbox"><input type="checkbox" id="xmasUnsentOnly" /> Not sent yet</label>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Household</th><th>Address</th><th title="Sent this year">Sent</th></tr></thead>
+            <tbody id="xmasListBody"></tbody>
+          </table>
+        </details>
       </section>
     </div>
   </main>
@@ -892,6 +967,9 @@
       <label>Name
         <input type="text" id="personName" maxlength="200" required />
       </label>
+      <label>Spouse
+        <select id="personSpouse"></select>
+      </label>
       <label>Business
         <select id="personBusiness"></select>
       </label>
@@ -910,15 +988,18 @@
       <label>Phone
         <input type="tel" id="personPhone" placeholder="(555) 555-5555" maxlength="50" />
       </label>
-      <label>City
-        <input type="text" id="personCity" maxlength="100" />
-      </label>
-      <label>State
-        <input type="text" id="personState" maxlength="100" />
-      </label>
-      <label>Country
-        <input type="text" id="personCountry" maxlength="100" />
-      </label>
+      <fieldset class="person-address">
+        <legend>Mailing address <button type="button" id="personCopySpouseAddressBtn" class="link-btn hidden">Same as spouse</button></legend>
+        <input type="text" id="personAddress1" placeholder="Street address" maxlength="200" autocomplete="off" />
+        <input type="text" id="personAddress2" placeholder="Apt, suite, unit (optional)" maxlength="200" autocomplete="off" />
+        <div class="person-address-row">
+          <input type="text" id="personCity" placeholder="City" maxlength="100" />
+          <input type="text" id="personState" placeholder="State" maxlength="100" />
+          <input type="text" id="personPostal" placeholder="ZIP" maxlength="20" />
+        </div>
+        <input type="text" id="personCountry" placeholder="Country" maxlength="100" />
+      </fieldset>
+      <label class="detail-form-checkbox-label"><input type="checkbox" id="personXmas" /> 🎄 Send a Christmas card</label>
       <label>Birthday
         <input type="text" id="personBirthday" placeholder="e.g. 8/24 or August 24 (year optional)" maxlength="50" />
       </label>
@@ -1091,6 +1172,7 @@
   <script src="table-tools.js"></script>
   <script src="businesses.js"></script>
   <script src="crm.js"></script>
+  <script src="groceries.js"></script>
   <script src="paper.js"></script>
   <script src="frametv-sources.js"></script>
   <script src="frametv.js"></script>

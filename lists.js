@@ -32,6 +32,8 @@ const LIST_TYPES = [
     fields: [{ key: "where", label: "Where to watch", prefix: "on " }, { key: "progress", label: "Up to (e.g. S2E4)", prefix: "up to " }, { key: "rec", label: "Recommended by", prefix: "rec. by " }] },
   { key: "restaurants", label: "Restaurants", emoji: "🍽️", done: "Been", todo: "to try",
     fields: [{ key: "cuisine", label: "Cuisine" }, { key: "area", label: "Neighborhood" }, { key: "price", label: "Price", options: ["$", "$$", "$$$", "$$$$"] }] },
+  { key: "shopping", label: "Shopping", emoji: "🛒", done: "Got", todo: "to buy",
+    fields: [{ key: "qty", label: "How many", prefix: "× " }, { key: "store", label: "Store", prefix: "at " }] },
   { key: "places", label: "Locations", emoji: "📍", done: "Been", todo: "to visit",
     fields: [{ key: "area", label: "Where (city, area)" }, { key: "kind", label: "Kind (park, museum…)" }, { key: "season", label: "Best time" }] },
 ];
@@ -39,7 +41,7 @@ const listTypeOf = (l) => LIST_TYPES.find((t) => t.key === (l && l.list_type)) |
 // Guess a type from a new list's name ("Movies with the Guys" → movies).
 function listsGuessType(name) {
   const n = (name || "").toLowerCase();
-  const rules = [["movies", /movie|film/], ["tv", /\btv\b|show|series/], ["music", /music|album|song|playlist/], ["books", /book|read/],
+  const rules = [["shopping", /grocer|shopping|to buy|costco|aldi|target/], ["movies", /movie|film/], ["tv", /\btv\b|show|series/], ["music", /music|album|song|playlist/], ["books", /book|read/],
     ["restaurants", /restaurant|eat|food|dinner|brunch|bar\b|coffee/], ["articles", /article|essay|link/], ["places", /place|trip|travel|visit|park|hike|museum/]];
   const hit = rules.find(([, re]) => re.test(n));
   return hit ? hit[0] : "generic";

@@ -2731,3 +2731,39 @@ a.lists-item-title:hover { text-decoration: underline; }
 .recipe-chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; color: var(--muted); }
 .recipe-chip.on { color: #fff; background: var(--accent); border-color: var(--accent); }
 .recipe-chip.add { border-style: dashed; }
+
+/* ---------- CRM: mailing address, spouse, Christmas card list ---------- */
+.person-address {
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 8px 10px 10px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.person-address legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+.person-address legend .link-btn { font-size: 12px; margin-left: 8px; }
+.person-address-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+.person-address-row input { min-width: 0; }
+.person-spouse-sub { color: var(--muted); }
+.xmas-list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 12px; }
+.xmas-address { white-space: pre-line; font-size: 13px; }
+.xmas-missing { color: var(--warn); font-size: 13px; }
+
+/* ---------- Home → Groceries ---------- */
+.grocery-list-picker { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.grocery-list-picker select { margin-left: 4px; }
+.grocery-due { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.grocery-due li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--panel-border); border-radius: 8px; background: var(--bg); }
+.grocery-due-name { font-weight: 600; }
+.grocery-overdue { color: var(--warn); }
+.grocery-add-btn { font-size: 12px; padding: 4px 10px; white-space: nowrap; }
+.grocery-add-btn.on-list { opacity: 0.6; cursor: default; }
+#groceryTable td.num, #groceryTable th.num { text-align: right; }
+.grocery-cat-select { font-size: 12px; max-width: 140px; }
+.grocery-order { border-bottom: 1px solid var(--panel-border); padding: 6px 0; }
+.grocery-order summary { cursor: pointer; font-size: 14px; }
+.grocery-order-lines { list-style: none; margin: 6px 0 4px; padding: 0 0 0 16px; font-size: 13px; }
+.grocery-order-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
