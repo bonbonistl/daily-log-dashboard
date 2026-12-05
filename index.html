@@ -73,9 +73,18 @@
         <section class="panel">
           <div class="panel-heading-row">
             <h2>Groceries <span class="hint">shared with your family</span></h2>
-            <span id="groceriesUpdatedAt" class="updated-at"></span>
+            <span class="grocery-list-picker">
+              <select id="groceryRangeSelect" aria-label="Time range">
+                <option value="3">Last 3 months</option>
+                <option value="6">Last 6 months</option>
+                <option value="12" selected>Last 12 months</option>
+                <option value="24">Last 2 years</option>
+                <option value="all">All time</option>
+              </select>
+              <span id="groceriesUpdatedAt" class="updated-at"></span>
+            </span>
           </div>
-          <p class="hint drawer-hint">What you've actually bought, from Instacart receipts. To add more, ask Claude in chat to read your Instacart receipt emails and import them into LifeOS groceries — it calls <code>import_grocery_order</code> once per receipt, and re-importing the same order just updates it.</p>
+          <p class="hint drawer-hint">What you've actually bought, from Instacart receipts. To add more, ask Claude to import your latest Instacart orders — it calls <code>import_grocery_order</code> once per receipt, re-importing the same order just updates it, and renamed products are folded together through item aliases.</p>
           <div id="groceryCards" class="cards"></div>
         </section>
 

@@ -12,6 +12,26 @@ let groceryShoppingLists = []; // [{id, name, emoji}] — Lists of type "shoppin
 let groceryOnList = new Set(); // lowercased titles of not-done items on the chosen shopping list
 let groceryStats = [];     // per-item rollup, see buildGroceryStats()
 let grocerySort = { key: "times", dir: -1 };
+let groceryRangeOrders = []; // groceryOrders inside the chosen time range (newest first)
+
+const GROCERY_RANGE_KEY = "groceries:range";
+const GROCERY_PAGE = 1000; // PostgREST returns at most this many rows per request
+
+// Supabase caps each select at 1000 rows; years of receipts are well past that.
+async function groceryFetchAll(makeQuery) {
+  const rows = [];
+  for (let from = 0; ; from += GROCERY_PAGE) {
+    const { data, error } = await makeQuery().order("id").range(from, from + GROCERY_PAGE - 1);
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (data.length < GROCERY_PAGE) return { data: rows, error: null };
+  }
+}
+
+function groceryRangeMonths() {
+  const v = document.getElementById("groceryRangeSelect").value;
+  return v === "all" ? null : Number(v);
+}
 
 const GROCERY_LIST_KEY = "groceries:listId";
 const escG = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -36,9 +56,9 @@ async function loadGroceriesData() {
   let res;
   try {
     res = await withTimeout(Promise.all([
-      sb.from("grocery_items").select("id, name, function, department").order("name"),
-      sb.from("grocery_orders").select("id, retailer, order_date, total, external_id, status").neq("status", "cart").order("order_date", { ascending: false }),
-      sb.from("grocery_order_items").select("id, order_id, item_id, quantity, product_name, size, unit_price, line_total"),
+      groceryFetchAll(() => sb.from("grocery_items").select("id, name, function, department")),
+      groceryFetchAll(() => sb.from("grocery_orders").select("id, retailer, order_date, total, external_id, status").neq("status", "cart")),
+      groceryFetchAll(() => sb.from("grocery_order_items").select("id, order_id, item_id, quantity, product_name, size, unit_price, line_total")),
       sb.from("grocery_item_functions").select("name, sort_order").order("sort_order"),
       sb.from("lists").select("id, name, emoji").eq("list_type", "shopping").order("name"),
     ]), 15000, "Loading groceries");
@@ -54,6 +74,8 @@ async function loadGroceriesData() {
     return;
   }
   [groceryItems, groceryOrders, groceryLines] = res.map((r) => r.data);
+  groceryItems.sort((a, b) => a.name.localeCompare(b.name));
+  groceryOrders.sort((a, b) => b.order_date.localeCompare(a.order_date) || b.id - a.id);
   groceryCategories = res[3].data.map((c) => c.name);
   groceryShoppingLists = res[4].data;
   const orderIds = new Set(groceryOrders.map((o) => o.id));
@@ -72,9 +94,25 @@ async function loadGroceriesData() {
 
 // ---------- rollup ----------
 function buildGroceryStats() {
-  const orderDate = new Map(groceryOrders.map((o) => [o.id, o.order_date]));
+  const months = groceryRangeMonths();
+  let cutoff = null;
+  if (months) {
+    const d = new Date(todayLocalStr() + "T00:00:00");
+    d.setMonth(d.getMonth() - months);
+    cutoff = d.toISOString().slice(0, 10);
+  }
+  groceryRangeOrders = cutoff ? groceryOrders.filter((o) => o.order_date >= cutoff) : groceryOrders;
+  const allDate = new Map(groceryOrders.map((o) => [o.id, o.order_date]));
+  // "New" means first bought ever, not first bought inside the range.
+  const firstEver = new Map();
+  groceryLines.forEach((l) => {
+    const d = allDate.get(l.order_id);
+    if (d && (!firstEver.has(l.item_id) || d < firstEver.get(l.item_id))) firstEver.set(l.item_id, d);
+  });
+  const orderDate = new Map(groceryRangeOrders.map((o) => [o.id, o.order_date]));
   const byItem = new Map();
   groceryLines.forEach((l) => {
+    if (!orderDate.has(l.order_id)) return;
     const s = byItem.get(l.item_id) || { dates: new Set(), qty: 0, spent: 0, priced: 0, unitSum: 0, names: new Set() };
     s.dates.add(orderDate.get(l.order_id));
     s.qty += Number(l.quantity) || 0;
@@ -95,11 +133,11 @@ function buildGroceryStats() {
     return {
       item: i,
       times: dates.length,
-      share: groceryOrders.length ? dates.length / groceryOrders.length : 0,
+      share: groceryRangeOrders.length ? dates.length / groceryRangeOrders.length : 0,
       qty: s.qty,
       spent: s.spent || null,
       avgPrice: s.priced ? s.unitSum / s.priced : null,
-      first: dates[0] || null,
+      first: firstEver.get(i.id) || dates[0] || null,
       last,
       every,
       since,
@@ -185,6 +223,17 @@ async function addGroceriesToList(names) {
   if (typeof listsLoaded !== "undefined" && listsLoaded) loadListsData();
 }
 
+(function initGroceryRange() {
+  const sel = document.getElementById("groceryRangeSelect");
+  try { const saved = localStorage.getItem(GROCERY_RANGE_KEY); if (saved && [...sel.options].some((o) => o.value === saved)) sel.value = saved; } catch { /* storage blocked */ }
+  sel.addEventListener("change", () => {
+    try { localStorage.setItem(GROCERY_RANGE_KEY, sel.value); } catch { /* storage blocked */ }
+    buildGroceryStats();
+    fillGroceryFilters();
+    renderGroceries();
+  });
+})();
+
 document.getElementById("groceryListSelect").addEventListener("change", async (e) => {
   if (e.target.value !== "new") rememberGroceryList(e.target.value);
   await loadGroceryListItems();
@@ -202,6 +251,7 @@ function renderGroceries() {
 }
 
 function renderGroceryCards() {
+  const groceryOrders = groceryRangeOrders;
   const spent = groceryOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
   const withTotal = groceryOrders.filter((o) => o.total != null).length;
   const last = groceryOrders[0];
@@ -246,7 +296,7 @@ function renderGroceryStaples() {
       <div class="grocery-rank-main">
         <div class="grocery-rank-name">${escG(s.item.name)}</div>
         <div class="grocery-bar"><span style="width:${Math.round(s.share * 100)}%"></span></div>
-        <div class="job-table-sub">${s.times} of ${groceryOrders.length} orders (${Math.round(s.share * 100)}%)${s.every ? ` · every ~${s.every}d` : ""} · ${Number(s.qty.toFixed(1))} total</div>
+        <div class="job-table-sub">${s.times} of ${groceryRangeOrders.length} orders (${Math.round(s.share * 100)}%)${s.every ? ` · every ~${s.every}d` : ""} · ${Number(s.qty.toFixed(1))} total</div>
       </div>
       ${groceryAddBtn(s.item.name)}
     </li>`).join("")}</ol>`;
@@ -388,12 +438,15 @@ document.querySelectorAll("#groceryTable th[data-sort]").forEach((th) => {
 });
 
 function renderGroceryOrders() {
+  const groceryOrders = groceryRangeOrders;
   const el = document.getElementById("groceryOrdersList");
   document.getElementById("groceryOrdersCount").textContent = groceryOrders.length ? `(${groceryOrders.length})` : "";
   if (!groceryOrders.length) { el.innerHTML = `<div class="journal-empty">No orders yet.</div>`; return; }
   const itemName = new Map(groceryItems.map((i) => [i.id, i.name]));
+  const linesByOrder = new Map();
+  groceryLines.forEach((l) => { if (!linesByOrder.has(l.order_id)) linesByOrder.set(l.order_id, []); linesByOrder.get(l.order_id).push(l); });
   el.innerHTML = groceryOrders.map((o) => {
-    const lines = groceryLines.filter((l) => l.order_id === o.id);
+    const lines = linesByOrder.get(o.id) || [];
     return `
       <details class="grocery-order">
         <summary><strong>${fmtGroceryDate(o.order_date)}</strong> · ${escG(o.retailer || "Unknown store")} · ${lines.length} item${lines.length === 1 ? "" : "s"}${o.total != null ? ` · ${fmtMoney(o.total)}` : ""}</summary>
