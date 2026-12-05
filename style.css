@@ -2769,6 +2769,9 @@ a.lists-item-title:hover { text-decoration: underline; }
 .crm-view-toggle .crm-view-btn:first-child { border-radius: 6px 0 0 6px; }
 .crm-view-toggle .crm-view-btn:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .crm-view-toggle .crm-view-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.xmas-tabs { margin: 4px 0 14px; }
+.xmas-tab-count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: rgba(0,0,0,0.08); font-size: 12px; }
+.xmas-tab-btn.on .xmas-tab-count { background: rgba(255,255,255,0.25); }
 .xmas-cards { margin-bottom: 14px; }
 .xmas-list-actions .hint { font-size: 12px; }
 .xmas-list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 12px; }

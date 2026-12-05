@@ -487,6 +487,15 @@ function familyCardName(members) {
   return householdName(members);
 }
 
+// "Hand deliver" = St. Louis: the city is St. Louis (any spelling) or the ZIP
+// is a 630xx/631xx St. Louis-area ZIP. Everyone else — including people with
+// no address yet — lands on the Mail tab.
+function isStLouisLocal(p) {
+  const city = (p.city || "").trim().toLowerCase().replace(/\./g, "");
+  const zip = (p.postal_code || "").trim();
+  return /^(st|saint) louis$/.test(city) || /^63[01]\d{2}/.test(zip);
+}
+
 function christmasHouseholds() {
   const seen = new Set();
   const households = [];
@@ -505,6 +514,7 @@ function christmasHouseholds() {
       addressFrom,
       lines: addressFrom ? addressLines(addressFrom) : [],
       sent: members.some((m) => m.christmas_card_sent_year === currentYear()),
+      local: members.some(isStLouisLocal),
     });
   });
   return households.sort((a, b) => a.name.localeCompare(b.name));
@@ -564,12 +574,12 @@ function setCrmView(view) {
   crmView = view === "christmas" ? "christmas" : "people";
   document.getElementById("crmPeopleView").classList.toggle("hidden", crmView !== "people");
   document.getElementById("crmXmasView").classList.toggle("hidden", crmView !== "christmas");
-  document.querySelectorAll(".crm-view-btn").forEach((b) => b.classList.toggle("on", b.dataset.crmView === crmView));
+  document.querySelectorAll(".crm-view-btn[data-crm-view]").forEach((b) => b.classList.toggle("on", b.dataset.crmView === crmView));
   if (crmView === "christmas") renderXmasList();
   if (typeof updateUrlHash === "function") updateUrlHash();
 }
 
-document.querySelectorAll(".crm-view-btn").forEach((b) => b.addEventListener("click", () => setCrmView(b.dataset.crmView)));
+document.querySelectorAll(".crm-view-btn[data-crm-view]").forEach((b) => b.addEventListener("click", () => setCrmView(b.dataset.crmView)));
 
 const XMAS_SHOW_FILTERS = {
   unsent: (h) => !h.sent,
@@ -579,7 +589,16 @@ const XMAS_SHOW_FILTERS = {
   singles: (h) => !h.isFamily,
 };
 
-function visibleXmasHouseholds(all = christmasHouseholds()) {
+let xmasTab = "mail"; // "mail" (outside St. Louis) | "hand" (in St. Louis)
+const xmasInTab = (h, tab = xmasTab) => (tab === "hand" ? h.local : !h.local);
+
+document.querySelectorAll(".xmas-tab-btn").forEach((b) => b.addEventListener("click", () => {
+  xmasTab = b.dataset.xmasTab;
+  renderXmasList();
+}));
+
+function visibleXmasHouseholds(all = christmasHouseholds(), tab = xmasTab) {
+  all = all.filter((h) => xmasInTab(h, tab));
   const show = XMAS_SHOW_FILTERS[document.getElementById("xmasShowFilter").value];
   const q = document.getElementById("xmasFilterInput").value.trim().toLowerCase();
   return all.filter((h) => {
@@ -594,15 +613,21 @@ function renderXmasList() {
   const body = document.getElementById("xmasListBody");
   if (!body) return;
   fillXmasAddSelect();
-  const all = christmasHouseholds();
-  const shown = visibleXmasHouseholds(all);
+  const everyone = christmasHouseholds();
+  const counts = { mail: everyone.filter((h) => !h.local).length, hand: everyone.filter((h) => h.local).length };
+  document.querySelectorAll(".xmas-tab-btn").forEach((b) => {
+    b.classList.toggle("on", b.dataset.xmasTab === xmasTab);
+    b.querySelector(".xmas-tab-count").textContent = counts[b.dataset.xmasTab];
+  });
+  const all = everyone.filter((h) => xmasInTab(h));
+  const shown = visibleXmasHouseholds(everyone);
   const sentCount = all.filter((h) => h.sent).length;
   const missing = all.filter((h) => !h.addressFrom).length;
   const families = all.filter((h) => h.isFamily).length;
   const card = (label, value, sub = "") => `<div class="card"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   document.getElementById("xmasCards").innerHTML = [
-    card("Cards to send", all.length, `${families} famil${families === 1 ? "y" : "ies"} · ${all.length - families} single`),
-    card(`Sent in ${currentYear()}`, sentCount, `${all.length - sentCount} to go`),
+    card(xmasTab === "hand" ? "To hand deliver" : "To mail", all.length, `${families} famil${families === 1 ? "y" : "ies"} · ${all.length - families} single`),
+    card(xmasTab === "hand" ? `Delivered in ${currentYear()}` : `Sent in ${currentYear()}`, sentCount, `${all.length - sentCount} to go`),
     card("Missing address", missing),
     card("People covered", all.reduce((n, h) => n + h.members.length, 0)),
   ].join("");
@@ -610,7 +635,7 @@ function renderXmasList() {
     ? `${all.length} household${all.length === 1 ? "" : "s"}`
     : `${shown.length} of ${all.length} households`;
   if (!shown.length) {
-    body.innerHTML = `<tr><td colspan="5" class="journal-empty">${all.length ? "No households match this filter." : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="journal-empty">${all.length ? "No households match this filter." : everyone.length ? (xmasTab === "hand" ? "No one in St. Louis on the list." : "No one outside St. Louis on the list.") : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
     return;
   }
   body.innerHTML = shown.map((h) => `
@@ -699,25 +724,30 @@ function loadSheetJs() {
 
 document.getElementById("xmasXlsxBtn").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
-  const list = visibleXmasHouseholds();
-  if (!list.length) { alert("Nothing to export under this filter."); return; }
+  const all = christmasHouseholds();
+  const sheets = [
+    { name: "Mail (outside STL)", list: visibleXmasHouseholds(all, "mail") },
+    { name: "Hand deliver (STL)", list: visibleXmasHouseholds(all, "hand") },
+  ];
+  if (!sheets.some((sh) => sh.list.length)) { alert("Nothing to export under this filter."); return; }
   btn.disabled = true;
   try {
     const XLSX = await loadSheetJs();
     const year = currentYear();
-    const header = ["Household", "Card Name", "Type", "People", "Address 1", "Address 2", "City", "State", "ZIP", "Country", "Full Address", `Sent ${year}`];
-    const rows = list.map((h) => {
-      const a = h.addressFrom || {};
-      return [h.name, h.cardName, h.isFamily ? "Family" : "Single", h.members.length,
-        a.address_line1 || "", a.address_line2 || "", a.city || "", a.state || "", a.postal_code || "", a.country || "",
-        h.lines.join(", ") || "No address yet", h.sent ? "Yes" : "No"];
-    });
-    const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
-    ws["!cols"] = [28, 26, 8, 7, 28, 14, 16, 7, 9, 12, 48, 9].map((wch) => ({ wch }));
-    ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
-    ws["!freeze"] = { xSplit: 0, ySplit: 1 };
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, `Christmas Cards ${year}`);
+    sheets.forEach(({ name, list }) => {
+      const header = ["Household", "Card Name", "Type", "People", "Address 1", "Address 2", "City", "State", "ZIP", "Country", "Full Address", `Sent ${year}`];
+      const rows = list.map((h) => {
+        const a = h.addressFrom || {};
+        return [h.name, h.cardName, h.isFamily ? "Family" : "Single", h.members.length,
+          a.address_line1 || "", a.address_line2 || "", a.city || "", a.state || "", a.postal_code || "", a.country || "",
+          h.lines.join(", ") || "No address yet", h.sent ? "Yes" : "No"];
+      });
+      const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+      ws["!cols"] = [28, 26, 8, 7, 28, 14, 16, 7, 9, 12, 48, 9].map((wch) => ({ wch }));
+      if (rows.length) ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    });
     XLSX.writeFile(wb, `christmas-cards-${year}.xlsx`);
   } catch (err) {
     alert("Excel export failed: " + err.message);

@@ -784,6 +784,10 @@
 
         <div id="crmXmasView" class="hidden">
           <p class="hint drawer-hint">One card per family — married couples are merged into one household (using whichever spouse has an address); single people get their own card. Add people from their detail rail (“Send a Christmas card”). The Sent box resets itself each year.</p>
+          <div class="crm-view-toggle xmas-tabs" role="tablist" aria-label="Delivery">
+            <button type="button" class="crm-view-btn xmas-tab-btn on" data-xmas-tab="mail">✉️ Mail — outside St. Louis <span class="xmas-tab-count"></span></button>
+            <button type="button" class="crm-view-btn xmas-tab-btn" data-xmas-tab="hand">🤝 Hand deliver — St. Louis <span class="xmas-tab-count"></span></button>
+          </div>
           <section class="cards xmas-cards" id="xmasCards"></section>
           <div class="table-filter-row">
             <input type="text" id="xmasFilterInput" placeholder="Filter by name, city, or state…" />
@@ -805,7 +809,7 @@
             <button type="button" id="xmasXlsxBtn">⬇ Export to Excel</button>
             <button type="button" id="xmasCopyBtn">Copy addresses</button>
             <button type="button" id="xmasCsvBtn">Download CSV</button>
-            <span class="hint">Exports follow the filter above.</span>
+            <span class="hint">Excel gets both tabs as separate sheets; copy/CSV use the current tab. All follow the filter above.</span>
           </div>
           <table class="data-table">
             <thead><tr><th>Household</th><th>Card name</th><th>Address</th><th title="Sent this year">Sent</th><th></th></tr></thead>
