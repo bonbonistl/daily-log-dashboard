@@ -321,7 +321,8 @@ function renderGroceryNew() {
 
 function groceryDueItems() {
   return groceryStats
-    .filter((s) => s.times >= 2 && s.dueRatio != null && s.dueRatio >= 0.85)
+    // Bought regularly (3+ times in range), due again, but not so long ago that we've clearly stopped buying it.
+    .filter((s) => s.times >= 3 && s.dueRatio != null && s.dueRatio >= 0.85 && s.dueRatio <= 2.5)
     .sort((a, b) => b.dueRatio - a.dueRatio);
 }
 
@@ -335,7 +336,7 @@ function renderGroceryDue() {
     return;
   }
   if (!due.length) {
-    el.innerHTML = `<div class="journal-empty">Nothing looks due yet — items show up here once you've bought them at least twice and it's been about as long as usual.</div>`;
+    el.innerHTML = `<div class="journal-empty">Nothing looks due yet — items show up here once you've bought them 3+ times in this range and it's been about as long as usual.</div>`;
     return;
   }
   el.innerHTML = `<ul class="grocery-due">${due.map((s) => `
