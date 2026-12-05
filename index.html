@@ -798,13 +798,17 @@
             <span id="xmasListCount" class="table-count"></span>
           </div>
           <div class="xmas-list-actions">
+            <select id="xmasAddSelect"></select>
+            <button type="button" id="xmasAddBtn">Add</button>
+          </div>
+          <div class="xmas-list-actions">
             <button type="button" id="xmasXlsxBtn">⬇ Export to Excel</button>
             <button type="button" id="xmasCopyBtn">Copy addresses</button>
             <button type="button" id="xmasCsvBtn">Download CSV</button>
             <span class="hint">Exports follow the filter above.</span>
           </div>
           <table class="data-table">
-            <thead><tr><th>Household</th><th>Card name</th><th>Address</th><th title="Sent this year">Sent</th></tr></thead>
+            <thead><tr><th>Household</th><th>Card name</th><th>Address</th><th title="Sent this year">Sent</th><th></th></tr></thead>
             <tbody id="xmasListBody"></tbody>
           </table>
         </div>
@@ -1054,7 +1058,7 @@
         </div>
         <input type="text" id="personCountry" placeholder="Country" maxlength="100" />
       </fieldset>
-      <label class="detail-form-checkbox-label"><input type="checkbox" id="personXmas" /> 🎄 Send a Christmas card</label>
+      <label class="detail-form-checkbox-label"><input type="checkbox" id="personXmas" /> 🎄 Send a Christmas card <span class="hint">(saves right away, spouse included)</span></label>
       <label>Birthday
         <input type="text" id="personBirthday" placeholder="e.g. 8/24 or August 24 (year optional)" maxlength="50" />
       </label>

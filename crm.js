@@ -405,7 +405,6 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
     address_line2: document.getElementById("personAddress2").value.trim() || null,
     postal_code: document.getElementById("personPostal").value.trim() || null,
     spouse_id: document.getElementById("personSpouse").value || null,
-    christmas_card: document.getElementById("personXmas").checked,
     birthday: document.getElementById("personBirthday").value.trim() || null,
   };
 
@@ -415,9 +414,10 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
   if (newSpouse && newSpouse.spouse_id && String(newSpouse.spouse_id) !== String(openPersonId)) {
     if (!confirm(`${newSpouse.name} is currently linked to ${spouseOf(newSpouse)?.name || "someone else"}. Link them to ${update.name} instead?`)) return;
   }
-  // A card goes to the household, so putting one spouse on the list puts the couple on it.
-  if (update.christmas_card && current && !current.christmas_card && newSpouse && !newSpouse.christmas_card) {
-    await sb.from("people").update({ christmas_card: true }).eq("id", newSpouse.id);
+  // A card goes to the household: a newly linked spouse joins (or leaves) the list with this person.
+  if (newSpouse && current && !!newSpouse.christmas_card !== !!current.christmas_card) {
+    const { error: spouseErr } = await sb.from("people").update({ christmas_card: !!current.christmas_card }).eq("id", newSpouse.id);
+    if (spouseErr) { alert("Failed to update spouse's Christmas card: " + spouseErr.message); return; }
   }
 
   const { error } = await sb.from("people").update(update).eq("id", openPersonId);
@@ -510,6 +510,53 @@ function christmasHouseholds() {
   return households.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// Puts a person — and their spouse, since the card goes to the household —
+// on or off the Christmas card list. Saves immediately; no Save button needed.
+async function setChristmasCard(personId, on) {
+  const person = personById(personId);
+  if (!person) return false;
+  const spouse = spouseOf(person);
+  const ids = [person.id, ...(spouse ? [spouse.id] : [])];
+  const { error } = await sb.from("people").update({ christmas_card: on }).in("id", ids);
+  if (error) { alert("Failed to update the Christmas card list: " + error.message); return false; }
+  ids.forEach((id) => { const p = personById(id); if (p) p.christmas_card = on; });
+  renderPeopleTable();
+  return true;
+}
+
+document.getElementById("personXmas").addEventListener("change", async (e) => {
+  const cb = e.target;
+  if (openPersonId == null) return;
+  cb.disabled = true;
+  const ok = await setChristmasCard(openPersonId, cb.checked);
+  cb.disabled = false;
+  if (!ok) cb.checked = !cb.checked;
+});
+
+function fillXmasAddSelect() {
+  const sel = document.getElementById("xmasAddSelect");
+  if (!sel) return;
+  const off = people.filter((p) => !p.christmas_card && !(spouseOf(p)?.christmas_card));
+  const seen = new Set();
+  const opts = [];
+  off.sort((a, b) => a.name.localeCompare(b.name)).forEach((p) => {
+    if (seen.has(p.id)) return;
+    const spouse = spouseOf(p);
+    seen.add(p.id);
+    if (spouse) seen.add(spouse.id);
+    opts.push(`<option value="${p.id}">${escCrm(spouse ? householdName([p, spouse].sort((a, b) => a.name.localeCompare(b.name))) : p.name)}</option>`);
+  });
+  sel.innerHTML = `<option value="">${opts.length ? "Add someone to the list…" : "Everyone's already on the list"}</option>` + opts.join("");
+}
+
+document.getElementById("xmasAddBtn").addEventListener("click", async (e) => {
+  const sel = document.getElementById("xmasAddSelect");
+  if (!sel.value) return;
+  e.currentTarget.disabled = true;
+  await setChristmasCard(sel.value, true);
+  e.currentTarget.disabled = false;
+});
+
 // ---------- CRM view switch: People table vs Christmas card report ----------
 let crmView = "people";
 
@@ -546,6 +593,7 @@ function visibleXmasHouseholds(all = christmasHouseholds()) {
 function renderXmasList() {
   const body = document.getElementById("xmasListBody");
   if (!body) return;
+  fillXmasAddSelect();
   const all = christmasHouseholds();
   const shown = visibleXmasHouseholds(all);
   const sentCount = all.filter((h) => h.sent).length;
@@ -562,7 +610,7 @@ function renderXmasList() {
     ? `${all.length} household${all.length === 1 ? "" : "s"}`
     : `${shown.length} of ${all.length} households`;
   if (!shown.length) {
-    body.innerHTML = `<tr><td colspan="4" class="journal-empty">${all.length ? "No households match this filter." : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="journal-empty">${all.length ? "No households match this filter." : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
     return;
   }
   body.innerHTML = shown.map((h) => `
@@ -572,7 +620,12 @@ function renderXmasList() {
       <td>${escCrm(h.cardName)}${h.cardName !== h.name ? `<div class="job-table-sub">${escCrm(h.name)}</div>` : ""}</td>
       <td>${h.lines.length ? `<div class="xmas-address">${escCrm(h.lines.join("\n"))}</div>` : `<span class="xmas-missing">No address yet</span>`}</td>
       <td class="job-table-pmf"><input type="checkbox" class="xmas-sent-checkbox" title="Card sent in ${currentYear()}" ${h.sent ? "checked" : ""} /></td>
+      <td><button type="button" class="job-company-remove xmas-remove-btn" title="Take off the Christmas card list">&times;</button></td>
     </tr>`).join("");
+  body.querySelectorAll(".xmas-remove-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const id = btn.closest("[data-person-ids]").dataset.personIds.split(",")[0];
+    setChristmasCard(id, false);
+  }));
   body.querySelectorAll(".xmas-person-btn").forEach((btn) => btn.addEventListener("click", () => openPersonDrawer(btn.dataset.personId)));
   body.querySelectorAll(".xmas-sent-checkbox").forEach((cb) => cb.addEventListener("change", () => setXmasSent(cb)));
 }
