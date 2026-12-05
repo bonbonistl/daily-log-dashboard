@@ -141,7 +141,7 @@ function updateUrlHash() {
   const sub =
     activeTop.key === "health" ? currentHealthSubtab :
     activeTop.key === "home" ? currentHomeSubtab :
-    activeTop.key === "connections" ? currentConnectionsSubtab :
+    activeTop.key === "connections" ? (currentConnectionsSubtab === "crm" && typeof crmView !== "undefined" && crmView === "christmas" ? "crm/christmas" : currentConnectionsSubtab) :
     activeTop.key === "lists" ? (typeof listsSelectedId !== "undefined" && listsSelectedId ? String(listsSelectedId) : null) :
     null;
   const next = "#" + (sub ? `${activeTop.key}/${sub}` : activeTop.key);
@@ -156,7 +156,7 @@ function updateUrlHash() {
 function applyRouteFromHash() {
   if (!window.isAuthed) return;
 
-  const [topKey, subKey] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const [topKey, subKey, viewKey] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
   const validTop = TOP_TABS.some((t) => t.key === topKey) ? topKey : "today";
   activateTab(validTop);
@@ -170,6 +170,7 @@ function applyRouteFromHash() {
   } else if (validTop === "connections") {
     const validSub = CONNECTIONS_SUBTABS.some((t) => t.key === subKey) ? subKey : "businesses";
     activateConnectionsSubtab(validSub);
+    if (validSub === "crm") setCrmView(viewKey === "christmas" ? "christmas" : "people");
   } else if (validTop === "lists" && subKey) {
     selectListById(subKey);
   }

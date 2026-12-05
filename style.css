@@ -2764,6 +2764,13 @@ a.lists-item-title:hover { text-decoration: underline; }
 .person-address-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
 .person-address-row input { min-width: 0; }
 .person-spouse-sub { color: var(--muted); }
+.crm-view-toggle { display: inline-flex; margin-left: 12px; }
+.crm-view-toggle .crm-view-btn { border-radius: 0; margin: 0; }
+.crm-view-toggle .crm-view-btn:first-child { border-radius: 6px 0 0 6px; }
+.crm-view-toggle .crm-view-btn:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.crm-view-toggle .crm-view-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.xmas-cards { margin-bottom: 14px; }
+.xmas-list-actions .hint { font-size: 12px; }
 .xmas-list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 12px; }
 .xmas-address { white-space: pre-line; font-size: 13px; }
 .xmas-missing { color: var(--warn); font-size: 13px; }

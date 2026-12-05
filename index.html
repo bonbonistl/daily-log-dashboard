@@ -708,8 +708,13 @@
       <section class="panel hidden" id="crmPanel">
         <div class="panel-heading-row">
           <h2>CRM</h2>
+          <div class="crm-view-toggle" role="group" aria-label="CRM view">
+            <button type="button" class="crm-view-btn on" data-crm-view="people">People</button>
+            <button type="button" class="crm-view-btn" data-crm-view="christmas">🎄 Christmas Cards</button>
+          </div>
           <span id="crmUpdatedAt" class="updated-at"></span>
         </div>
+        <div id="crmPeopleView">
         <p class="hint drawer-hint">People you know — optionally tied to a business, but not required to be.</p>
 
         <form id="addPersonForm" class="plan-add-form">
@@ -775,19 +780,34 @@
           <tbody id="peopleTableBody"></tbody>
         </table>
 
-        <details class="job-archive xmas-list" id="xmasList">
-          <summary>🎄 Christmas Card List <span id="xmasListCount" class="hint"></span></summary>
-          <p class="hint">One card per household — married couples are merged, using whichever of them has an address. Add people from their detail rail (“Send a Christmas card”). The Sent box resets itself each year.</p>
+        </div>
+
+        <div id="crmXmasView" class="hidden">
+          <p class="hint drawer-hint">One card per family — married couples are merged into one household (using whichever spouse has an address); single people get their own card. Add people from their detail rail (“Send a Christmas card”). The Sent box resets itself each year.</p>
+          <section class="cards xmas-cards" id="xmasCards"></section>
+          <div class="table-filter-row">
+            <input type="text" id="xmasFilterInput" placeholder="Filter by name, city, or state…" />
+            <select id="xmasShowFilter">
+              <option value="">All households</option>
+              <option value="unsent">Not sent yet</option>
+              <option value="sent">Sent this year</option>
+              <option value="missing">Missing an address</option>
+              <option value="families">Families only</option>
+              <option value="singles">Singles only</option>
+            </select>
+            <span id="xmasListCount" class="table-count"></span>
+          </div>
           <div class="xmas-list-actions">
+            <button type="button" id="xmasXlsxBtn">⬇ Export to Excel</button>
             <button type="button" id="xmasCopyBtn">Copy addresses</button>
-            <button type="button" id="xmasCsvBtn">Download CSV (for labels)</button>
-            <label class="table-filter-checkbox"><input type="checkbox" id="xmasUnsentOnly" /> Not sent yet</label>
+            <button type="button" id="xmasCsvBtn">Download CSV</button>
+            <span class="hint">Exports follow the filter above.</span>
           </div>
           <table class="data-table">
-            <thead><tr><th>Household</th><th>Address</th><th title="Sent this year">Sent</th></tr></thead>
+            <thead><tr><th>Household</th><th>Card name</th><th>Address</th><th title="Sent this year">Sent</th></tr></thead>
             <tbody id="xmasListBody"></tbody>
           </table>
-        </details>
+        </div>
       </section>
     </div>
   </main>

@@ -479,6 +479,14 @@ function householdName(members) {
   return `${members[0].name} & ${members[1].name}`;
 }
 
+// "The Thorp Family" for a couple sharing a last name — the greeting on the card.
+function familyCardName(members) {
+  if (members.length === 1) return members[0].name;
+  const lasts = members.map((m) => { const parts = m.name.trim().split(/\s+/); return parts.length > 1 ? parts[parts.length - 1] : ""; });
+  if (lasts[0] && lasts[0].toLowerCase() === lasts[1].toLowerCase()) return `The ${lasts[0]} Family`;
+  return householdName(members);
+}
+
 function christmasHouseholds() {
   const seen = new Set();
   const households = [];
@@ -491,7 +499,9 @@ function christmasHouseholds() {
     const addressFrom = members.find(hasMailingAddress) || null;
     households.push({
       members,
+      isFamily: members.length > 1,
       name: householdName(members),
+      cardName: familyCardName(members),
       addressFrom,
       lines: addressFrom ? addressLines(addressFrom) : [],
       sent: members.some((m) => m.christmas_card_sent_year === currentYear()),
@@ -500,25 +510,66 @@ function christmasHouseholds() {
   return households.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// ---------- CRM view switch: People table vs Christmas card report ----------
+let crmView = "people";
+
+function setCrmView(view) {
+  crmView = view === "christmas" ? "christmas" : "people";
+  document.getElementById("crmPeopleView").classList.toggle("hidden", crmView !== "people");
+  document.getElementById("crmXmasView").classList.toggle("hidden", crmView !== "christmas");
+  document.querySelectorAll(".crm-view-btn").forEach((b) => b.classList.toggle("on", b.dataset.crmView === crmView));
+  if (crmView === "christmas") renderXmasList();
+  if (typeof updateUrlHash === "function") updateUrlHash();
+}
+
+document.querySelectorAll(".crm-view-btn").forEach((b) => b.addEventListener("click", () => setCrmView(b.dataset.crmView)));
+
+const XMAS_SHOW_FILTERS = {
+  unsent: (h) => !h.sent,
+  sent: (h) => h.sent,
+  missing: (h) => !h.addressFrom,
+  families: (h) => h.isFamily,
+  singles: (h) => !h.isFamily,
+};
+
+function visibleXmasHouseholds(all = christmasHouseholds()) {
+  const show = XMAS_SHOW_FILTERS[document.getElementById("xmasShowFilter").value];
+  const q = document.getElementById("xmasFilterInput").value.trim().toLowerCase();
+  return all.filter((h) => {
+    if (show && !show(h)) return false;
+    if (!q) return true;
+    const a = h.addressFrom || {};
+    return `${h.name} ${h.cardName} ${a.city || ""} ${a.state || ""} ${a.postal_code || ""}`.toLowerCase().includes(q);
+  });
+}
+
 function renderXmasList() {
   const body = document.getElementById("xmasListBody");
   if (!body) return;
   const all = christmasHouseholds();
-  const unsentOnly = document.getElementById("xmasUnsentOnly").checked;
-  const shown = unsentOnly ? all.filter((h) => !h.sent) : all;
+  const shown = visibleXmasHouseholds(all);
   const sentCount = all.filter((h) => h.sent).length;
   const missing = all.filter((h) => !h.addressFrom).length;
-  document.getElementById("xmasListCount").textContent = all.length
-    ? `${all.length} household${all.length === 1 ? "" : "s"} · ${sentCount} sent in ${currentYear()}${missing ? ` · ${missing} missing an address` : ""}`
-    : "";
+  const families = all.filter((h) => h.isFamily).length;
+  const card = (label, value, sub = "") => `<div class="card"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  document.getElementById("xmasCards").innerHTML = [
+    card("Cards to send", all.length, `${families} famil${families === 1 ? "y" : "ies"} · ${all.length - families} single`),
+    card(`Sent in ${currentYear()}`, sentCount, `${all.length - sentCount} to go`),
+    card("Missing address", missing),
+    card("People covered", all.reduce((n, h) => n + h.members.length, 0)),
+  ].join("");
+  document.getElementById("xmasListCount").textContent = shown.length === all.length
+    ? `${all.length} household${all.length === 1 ? "" : "s"}`
+    : `${shown.length} of ${all.length} households`;
   if (!shown.length) {
-    body.innerHTML = `<tr><td colspan="3" class="journal-empty">${all.length ? "Everyone's card is sent 🎉" : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="4" class="journal-empty">${all.length ? "No households match this filter." : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
     return;
   }
   body.innerHTML = shown.map((h) => `
     <tr data-person-ids="${h.members.map((m) => m.id).join(",")}">
       <td>${h.members.map((m) => `<button type="button" class="job-company-name-btn xmas-person-btn" data-person-id="${m.id}">${escCrm(m.name)}</button>`).join(" &amp; ")}
-        ${h.name !== h.members.map((m) => m.name).join(" & ") ? `<div class="job-table-sub">${escCrm(h.name)}</div>` : ""}</td>
+        <div class="job-table-sub">${h.isFamily ? "Family" : "Single"}</div></td>
+      <td>${escCrm(h.cardName)}${h.cardName !== h.name ? `<div class="job-table-sub">${escCrm(h.name)}</div>` : ""}</td>
       <td>${h.lines.length ? `<div class="xmas-address">${escCrm(h.lines.join("\n"))}</div>` : `<span class="xmas-missing">No address yet</span>`}</td>
       <td class="job-table-pmf"><input type="checkbox" class="xmas-sent-checkbox" title="Card sent in ${currentYear()}" ${h.sent ? "checked" : ""} /></td>
     </tr>`).join("");
@@ -537,15 +588,16 @@ async function setXmasSent(cb) {
   renderXmasList();
 }
 
-document.getElementById("xmasUnsentOnly").addEventListener("change", renderXmasList);
+document.getElementById("xmasShowFilter").addEventListener("change", renderXmasList);
+document.getElementById("xmasFilterInput").addEventListener("input", renderXmasList);
 
-function xmasListForExport() {
-  const unsentOnly = document.getElementById("xmasUnsentOnly").checked;
-  return christmasHouseholds().filter((h) => h.addressFrom && (!unsentOnly || !h.sent));
+// Label-ready rows: everything visible under the current filter, with an address.
+function xmasListForLabels() {
+  return visibleXmasHouseholds().filter((h) => h.addressFrom);
 }
 
 document.getElementById("xmasCopyBtn").addEventListener("click", async () => {
-  const list = xmasListForExport();
+  const list = xmasListForLabels();
   if (!list.length) { alert("No addresses to copy yet."); return; }
   const text = list.map((h) => [h.name, ...h.lines].join("\n")).join("\n\n");
   try {
@@ -556,18 +608,69 @@ document.getElementById("xmasCopyBtn").addEventListener("click", async () => {
   }
 });
 
+function downloadBlob(blob, filename) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 document.getElementById("xmasCsvBtn").addEventListener("click", () => {
-  const list = xmasListForExport();
+  const list = xmasListForLabels();
   if (!list.length) { alert("No addresses to export yet."); return; }
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const rows = [["Name", "Address 1", "Address 2", "City", "State", "ZIP", "Country"],
     ...list.map((h) => { const a = h.addressFrom; return [h.name, a.address_line1, a.address_line2, a.city, a.state, a.postal_code, a.country]; })];
-  const blob = new Blob([rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `christmas-cards-${currentYear()}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  downloadBlob(new Blob([rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }), `christmas-cards-${currentYear()}.csv`);
+});
+
+// SheetJS is only needed for this one button, so it's fetched on first click
+// rather than on every page load.
+let sheetJsPromise = null;
+function loadSheetJs() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!sheetJsPromise) {
+    sheetJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.mini.min.js";
+      s.integrity = "sha384-NG/W3xvO3ynQEcDQYIOcZTXRtwUs83cLv1FIl9PuqWPDuNhsMRF6wutlNLFwlb71";
+      s.crossOrigin = "anonymous";
+      s.onload = () => resolve(window.XLSX);
+      s.onerror = () => { sheetJsPromise = null; reject(new Error("Couldn't load the Excel library.")); };
+      document.head.appendChild(s);
+    });
+  }
+  return sheetJsPromise;
+}
+
+document.getElementById("xmasXlsxBtn").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const list = visibleXmasHouseholds();
+  if (!list.length) { alert("Nothing to export under this filter."); return; }
+  btn.disabled = true;
+  try {
+    const XLSX = await loadSheetJs();
+    const year = currentYear();
+    const header = ["Household", "Card Name", "Type", "People", "Address 1", "Address 2", "City", "State", "ZIP", "Country", "Full Address", `Sent ${year}`];
+    const rows = list.map((h) => {
+      const a = h.addressFrom || {};
+      return [h.name, h.cardName, h.isFamily ? "Family" : "Single", h.members.length,
+        a.address_line1 || "", a.address_line2 || "", a.city || "", a.state || "", a.postal_code || "", a.country || "",
+        h.lines.join(", ") || "No address yet", h.sent ? "Yes" : "No"];
+    });
+    const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+    ws["!cols"] = [28, 26, 8, 7, 28, 14, 16, 7, 9, 12, 48, 9].map((wch) => ({ wch }));
+    ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
+    ws["!freeze"] = { xSplit: 0, ySplit: 1 };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, `Christmas Cards ${year}`);
+    XLSX.writeFile(wb, `christmas-cards-${year}.xlsx`);
+  } catch (err) {
+    alert("Excel export failed: " + err.message);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 // ---------- person notes + prayer requests (per-person history in the rail) ----------
