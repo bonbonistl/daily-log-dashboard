@@ -487,13 +487,39 @@ function familyCardName(members) {
   return householdName(members);
 }
 
-// "Hand deliver" = St. Louis: the city is St. Louis (any spelling) or the ZIP
-// is a 630xx/631xx St. Louis-area ZIP. Everyone else — including people with
-// no address yet — lands on the Mail tab.
-function isStLouisLocal(p) {
-  const city = (p.city || "").trim().toLowerCase().replace(/\./g, "");
-  const zip = (p.postal_code || "").trim();
-  return /^(st|saint) louis$/.test(city) || /^63[01]\d{2}/.test(zip);
+// "Hand deliver" = within N miles of home. Home and the radius live in the
+// private `christmas_home` user setting ({label, lat, lon, miles}) — never in
+// this public code. Distance is measured to the center of each household's ZIP
+// (US Census ZCTA centroids for the St. Louis area; a ZIP not listed is 20+ mi
+// out). Nothing is sent to a geocoding service. No ZIP = can't measure = Mail.
+const xmasHome = () => (typeof userSettings !== "undefined" && userSettings.christmas_home) || null;
+const XMAS_ZIP_CENTERS = {"62026":[38.7862,-90.0039],"62034":[38.7549,-89.9722],"62040":[38.7149,-90.0989],"62048":[38.7729,-90.1372],"62059":[38.653,-90.1731],"62060":[38.6818,-90.1424],"62062":[38.7257,-89.9631],"62084":[38.8407,-90.0634],"62087":[38.8148,-90.071],"62090":[38.6671,-90.1665],"62095":[38.8626,-90.0743],"62201":[38.6351,-90.1407],"62203":[38.6017,-90.076],"62204":[38.6295,-90.0959],"62205":[38.6028,-90.1186],"62206":[38.5679,-90.1693],"62207":[38.5829,-90.1254],"62208":[38.5953,-90.0047],"62220":[38.4783,-89.998],"62223":[38.5359,-90.0595],"62226":[38.5368,-90.0003],"62232":[38.6324,-90.0054],"62234":[38.6822,-89.9806],"62236":[38.4339,-90.2119],"62239":[38.5246,-90.1567],"62240":[38.5019,-90.1766],"62260":[38.4609,-90.0986],"62269":[38.6,-89.9154],"63010":[38.4304,-90.3921],"63011":[38.6052,-90.5577],"63017":[38.6563,-90.5419],"63021":[38.5698,-90.5457],"63026":[38.5027,-90.4589],"63031":[38.812,-90.3536],"63033":[38.7984,-90.2742],"63034":[38.8454,-90.2885],"63042":[38.7813,-90.3791],"63043":[38.7292,-90.455],"63044":[38.7729,-90.4298],"63045":[38.7696,-90.464],"63049":[38.478,-90.5286],"63052":[38.393,-90.4326],"63053":[38.3665,-90.364],"63074":[38.7264,-90.3889],"63088":[38.5486,-90.5017],"63101":[38.6314,-90.1928],"63102":[38.6345,-90.1863],"63103":[38.6298,-90.2171],"63104":[38.6111,-90.2141],"63105":[38.6443,-90.3281],"63106":[38.6444,-90.208],"63107":[38.6637,-90.212],"63108":[38.6448,-90.2534],"63109":[38.5846,-90.2944],"63110":[38.6254,-90.2665],"63111":[38.5581,-90.25],"63112":[38.6599,-90.2833],"63113":[38.658,-90.2476],"63114":[38.7023,-90.3637],"63115":[38.6819,-90.2402],"63116":[38.58,-90.2651],"63117":[38.6308,-90.3304],"63118":[38.5923,-90.225],"63119":[38.5901,-90.3499],"63120":[38.6906,-90.2621],"63121":[38.7081,-90.3006],"63122":[38.5794,-90.4209],"63123":[38.5474,-90.3281],"63124":[38.6366,-90.3747],"63125":[38.5194,-90.2927],"63126":[38.5496,-90.3787],"63127":[38.5345,-90.4174],"63128":[38.492,-90.3866],"63129":[38.4578,-90.3191],"63130":[38.6649,-90.3249],"63131":[38.6167,-90.4396],"63132":[38.6761,-90.3774],"63133":[38.6823,-90.3067],"63134":[38.7402,-90.3458],"63135":[38.751,-90.2995],"63136":[38.7448,-90.2599],"63137":[38.7497,-90.213],"63138":[38.8011,-90.1924],"63139":[38.6104,-90.2918],"63140":[38.7394,-90.324],"63141":[38.658,-90.4554],"63143":[38.6117,-90.3214],"63144":[38.6194,-90.3482],"63146":[38.701,-90.4803],"63147":[38.6938,-90.2153],"63155":[38.6279,-90.2055],"63303":[38.7398,-90.5437],"63386":[38.8702,-90.2195]};
+
+function milesBetween([lat1, lon1], [lat2, lon2]) {
+  const r = (d) => (d * Math.PI) / 180;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lon2 - lon1) / 2) ** 2;
+  return 2 * 3958.8 * Math.asin(Math.sqrt(a));
+}
+
+// Miles from home for one person: a number, Infinity (ZIP known but 20+ mi), or null (no ZIP).
+function milesFromHome(p) {
+  const zip = (p.postal_code || "").trim().slice(0, 5);
+  if (!/^\d{5}$/.test(zip)) return null;
+  const center = XMAS_ZIP_CENTERS[zip];
+  const home = xmasHome();
+  return center ? milesBetween([home.lat, home.lon], center) : Infinity;
+}
+
+function householdMiles(members) {
+  if (!xmasHome()) return null;
+  const known = members.map(milesFromHome).filter((m) => m != null);
+  return known.length ? Math.min(...known) : null;
+}
+
+function milesLabel(miles) {
+  if (miles == null) return xmasHome() ? "Distance unknown — add a ZIP" : "Home location not set";
+  if (miles === Infinity) return "20+ mi away";
+  return `~${miles.toFixed(1)} mi away`;
 }
 
 function christmasHouseholds() {
@@ -514,9 +540,11 @@ function christmasHouseholds() {
       addressFrom,
       lines: addressFrom ? addressLines(addressFrom) : [],
       sent: members.some((m) => m.christmas_card_sent_year === currentYear()),
-      local: members.some(isStLouisLocal),
+      miles: householdMiles(members),
     });
   });
+  const radius = xmasHome()?.miles ?? 7;
+  households.forEach((h) => { h.local = h.miles != null && h.miles <= radius; });
   return households.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -575,7 +603,10 @@ function setCrmView(view) {
   document.getElementById("crmPeopleView").classList.toggle("hidden", crmView !== "people");
   document.getElementById("crmXmasView").classList.toggle("hidden", crmView !== "christmas");
   document.querySelectorAll(".crm-view-btn[data-crm-view]").forEach((b) => b.classList.toggle("on", b.dataset.crmView === crmView));
-  if (crmView === "christmas") renderXmasList();
+  if (crmView === "christmas") {
+    renderXmasList();
+    if (typeof loadUserSettings === "function" && !xmasHome()) loadUserSettings().then(() => { if (xmasHome()) renderXmasList(); });
+  }
   if (typeof updateUrlHash === "function") updateUrlHash();
 }
 
@@ -589,7 +620,7 @@ const XMAS_SHOW_FILTERS = {
   singles: (h) => !h.isFamily,
 };
 
-let xmasTab = "mail"; // "mail" (outside St. Louis) | "hand" (in St. Louis)
+let xmasTab = "mail"; // "mail" (7+ miles or unknown) | "hand" (within 7 miles of home)
 const xmasInTab = (h, tab = xmasTab) => (tab === "hand" ? h.local : !h.local);
 
 document.querySelectorAll(".xmas-tab-btn").forEach((b) => b.addEventListener("click", () => {
@@ -635,7 +666,7 @@ function renderXmasList() {
     ? `${all.length} household${all.length === 1 ? "" : "s"}`
     : `${shown.length} of ${all.length} households`;
   if (!shown.length) {
-    body.innerHTML = `<tr><td colspan="5" class="journal-empty">${all.length ? "No households match this filter." : everyone.length ? (xmasTab === "hand" ? "No one in St. Louis on the list." : "No one outside St. Louis on the list.") : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="journal-empty">${all.length ? "No households match this filter." : everyone.length ? (xmasTab === "hand" ? "No one within 7 miles on the list." : "No one farther than 7 miles on the list.") : "No one on the list yet — open a person and tick “Send a Christmas card”."}</td></tr>`;
     return;
   }
   body.innerHTML = shown.map((h) => `
@@ -643,7 +674,8 @@ function renderXmasList() {
       <td>${h.members.map((m) => `<button type="button" class="job-company-name-btn xmas-person-btn" data-person-id="${m.id}">${escCrm(m.name)}</button>`).join(" &amp; ")}
         <div class="job-table-sub">${h.isFamily ? "Family" : "Single"}</div></td>
       <td>${escCrm(h.cardName)}${h.cardName !== h.name ? `<div class="job-table-sub">${escCrm(h.name)}</div>` : ""}</td>
-      <td>${h.lines.length ? `<div class="xmas-address">${escCrm(h.lines.join("\n"))}</div>` : `<span class="xmas-missing">No address yet</span>`}</td>
+      <td>${h.lines.length ? `<div class="xmas-address">${escCrm(h.lines.join("\n"))}</div>` : `<span class="xmas-missing">No address yet</span>`}
+        <div class="job-table-sub">${milesLabel(h.miles)}</div></td>
       <td class="job-table-pmf"><input type="checkbox" class="xmas-sent-checkbox" title="Card sent in ${currentYear()}" ${h.sent ? "checked" : ""} /></td>
       <td><button type="button" class="job-company-remove xmas-remove-btn" title="Take off the Christmas card list">&times;</button></td>
     </tr>`).join("");
@@ -726,8 +758,8 @@ document.getElementById("xmasXlsxBtn").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   const all = christmasHouseholds();
   const sheets = [
-    { name: "Mail (outside STL)", list: visibleXmasHouseholds(all, "mail") },
-    { name: "Hand deliver (STL)", list: visibleXmasHouseholds(all, "hand") },
+    { name: "Mail (7+ mi)", list: visibleXmasHouseholds(all, "mail") },
+    { name: "Hand deliver (within 7 mi)", list: visibleXmasHouseholds(all, "hand") },
   ];
   if (!sheets.some((sh) => sh.list.length)) { alert("Nothing to export under this filter."); return; }
   btn.disabled = true;
@@ -736,15 +768,16 @@ document.getElementById("xmasXlsxBtn").addEventListener("click", async (e) => {
     const year = currentYear();
     const wb = XLSX.utils.book_new();
     sheets.forEach(({ name, list }) => {
-      const header = ["Household", "Card Name", "Type", "People", "Address 1", "Address 2", "City", "State", "ZIP", "Country", "Full Address", `Sent ${year}`];
+      const header = ["Household", "Card Name", "Type", "People", "Address 1", "Address 2", "City", "State", "ZIP", "Country", "Full Address", "Miles From Home", `Sent ${year}`];
       const rows = list.map((h) => {
         const a = h.addressFrom || {};
         return [h.name, h.cardName, h.isFamily ? "Family" : "Single", h.members.length,
           a.address_line1 || "", a.address_line2 || "", a.city || "", a.state || "", a.postal_code || "", a.country || "",
-          h.lines.join(", ") || "No address yet", h.sent ? "Yes" : "No"];
+          h.lines.join(", ") || "No address yet",
+          h.miles == null ? "Unknown" : h.miles === Infinity ? "20+" : Math.round(h.miles * 10) / 10, h.sent ? "Yes" : "No"];
       });
       const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
-      ws["!cols"] = [28, 26, 8, 7, 28, 14, 16, 7, 9, 12, 48, 9].map((wch) => ({ wch }));
+      ws["!cols"] = [28, 26, 8, 7, 28, 14, 16, 7, 9, 12, 48, 10, 9].map((wch) => ({ wch }));
       if (rows.length) ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
       XLSX.utils.book_append_sheet(wb, ws, name);
     });
