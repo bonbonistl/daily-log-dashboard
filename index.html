@@ -176,10 +176,14 @@
           <div class="panel-heading-row">
             <h2 id="mealsWeekHeading">This Week</h2>
             <div class="checkin-date-nav meal-week-nav">
-              <button id="mealsPrevWeekBtn">‹ Prev week</button>
-              <button id="mealsThisWeekBtn">This week</button>
-              <button id="mealsNextWeekBtn">Next week ›</button>
-              <button id="mealsAwayWeekBtn" class="meals-away-week-btn">✈️ Away all week</button>
+              <div class="meals-view-toggle" role="group" aria-label="Plan view">
+                <button type="button" class="meals-view-btn on" data-view="week" aria-pressed="true">Week</button>
+                <button type="button" class="meals-view-btn" data-view="upcoming" aria-pressed="false" title="Everything planned from today on">Upcoming</button>
+              </div>
+              <button id="mealsPrevWeekBtn" class="meal-week-only">‹ Prev week</button>
+              <button id="mealsThisWeekBtn" class="meal-week-only">This week</button>
+              <button id="mealsNextWeekBtn" class="meal-week-only">Next week ›</button>
+              <button id="mealsAwayWeekBtn" class="meals-away-week-btn meal-week-only">✈️ Away all week</button>
             </div>
           </div>
           <p class="hint drawer-hint">Check a meal off once you've cooked it — that's what goes into the history. Mark each meal “Need”, “In cart” or “Have” to keep track of shopping. Click a recipe's name to see its history and notes. Several meals can go on one day — tap Lunch or Dinner on a meal to switch it. Going out? “🍴 Eat out” on a day adds it without a recipe. Traveling? Mark a day (or the whole week) “✈️ Away” and there's nothing to plan.</p>

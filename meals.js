@@ -8,6 +8,8 @@ let mealsAway = [];      // [{id, away_date, note}] — days the family is trave
 let mealsPeople = [];    // family_members: [{id, family_id, kind, display_name, email}] — adults + kids
 let mealsRatings = [];   // meal_ratings: [{id, meal_plan_id, member_id, stars}] — 0–4 per person per cook
 let mealsWeekStart = mealsMonday(new Date());
+// "week" = one week at a time; "upcoming" = every day from today on that has something planned.
+let mealsView = localStorage.getItem("mealsView") === "upcoming" ? "upcoming" : "week";
 let mealsTitleTouched = false; // stop auto-filling the title once it's been typed in
 let mealsSelectedRecipeId = null; // set when a saved recipe is picked from the name dropdown
 
@@ -171,28 +173,63 @@ function mealsRecipeTextHtml(r) {
   return `<details class="meal-recipe-text"><summary>Recipe</summary><div>${escapeHtml(r.source_text)}</div></details>`;
 }
 
-// ---------- week ----------
-function renderMealsWeek() {
-  const start = mealsWeekStart;
-  const end = new Date(start); end.setDate(end.getDate() + 6);
-  const isThisWeek = toLocalDateStr(start) === toLocalDateStr(mealsMonday(new Date()));
-  document.getElementById("mealsWeekHeading").textContent = isThisWeek
-    ? "This Week"
-    : `Week of ${mealsFmtDate(toLocalDateStr(start), { month: "short", day: "numeric" })}`;
-
+// ---------- week / upcoming ----------
+// Upcoming: today (always), then every later day with a meal or an Away mark.
+function mealsUpcomingDays() {
   const today = todayLocalStr();
-  const days = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(start); d.setDate(d.getDate() + i);
-    days.push(toLocalDateStr(d));
-  }
+  const set = new Set([today]);
+  mealsPlan.forEach((p) => { if (p.plan_date > today) set.add(p.plan_date); });
+  mealsAway.forEach((a) => { if (a.away_date > today) set.add(a.away_date); });
+  return [...set].sort();
+}
+
+function mealsVisibleDays() {
+  return mealsView === "upcoming" ? mealsUpcomingDays() : mealsWeekDays();
+}
+
+function setMealsView(view) {
+  mealsView = view;
+  localStorage.setItem("mealsView", view);
+  renderMealsWeek();
+}
+
+function renderMealsWeek() {
+  const upcoming = mealsView === "upcoming";
+  const start = mealsWeekStart;
+  const isThisWeek = toLocalDateStr(start) === toLocalDateStr(mealsMonday(new Date()));
+  const today = todayLocalStr();
+  const days = mealsVisibleDays();
+  const upcomingCount = upcoming ? mealsPlan.filter((p) => p.plan_date >= today).length : 0;
+  document.getElementById("mealsWeekHeading").textContent = upcoming
+    ? `Upcoming${upcomingCount ? ` · ${upcomingCount} meal${upcomingCount === 1 ? "" : "s"}` : ""}`
+    : isThisWeek
+      ? "This Week"
+      : `Week of ${mealsFmtDate(toLocalDateStr(start), { month: "short", day: "numeric" })}`;
+  document.querySelectorAll(".meals-view-btn").forEach((b) => {
+    const on = b.dataset.view === mealsView;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  document.querySelectorAll(".meal-week-only").forEach((el) => el.classList.toggle("hidden", upcoming));
 
   const dinners = mealsCalDinners(days); // null until the calendar has loaded (or none connected)
   const allAway = days.every((ds) => mealsAwayOn(ds));
   const weekBtn = document.getElementById("mealsAwayWeekBtn");
   weekBtn.textContent = allAway ? "✈️ Home this week" : "✈️ Away all week";
   weekBtn.title = allAway ? "Clear the traveling mark from every day this week" : "Mark every day this week as traveling — nothing to plan";
+  let lastWeek = null;
   document.getElementById("mealsWeek").innerHTML = days.map((ds) => {
+    // In Upcoming, a small divider at the start of each new week.
+    let weekHead = "";
+    if (upcoming) {
+      const wk = toLocalDateStr(mealsMonday(new Date(ds + "T00:00:00")));
+      if (wk !== lastWeek) {
+        const label = wk === toLocalDateStr(mealsMonday(new Date())) ? "This week"
+          : `Week of ${mealsFmtDate(wk, { month: "short", day: "numeric" })}`;
+        weekHead = `<div class="meals-upcoming-week">${escapeHtml(label)}</div>`;
+        lastWeek = wk;
+      }
+    }
     const items = mealsPlan.filter((p) => p.plan_date === ds).sort((a, b) => a.id - b.id);
     const dayDinners = dinners ? (dinners[ds] || []) : null;
     const matched = new Set();
@@ -252,7 +289,7 @@ function renderMealsWeek() {
     const extraHtml = extra.length
       ? `<div class="meals-cal-extra" title="On the ${escapeHtml(extra[0].cal)} calendar but not planned here">📅 Calendar says: ${extra.map((d) => escapeHtml(d.meal)).join(", ")}</div>`
       : "";
-    return `
+    return `${weekHead}
       <div class="meals-day ${ds === today ? "today" : ""} ${away ? "away" : ""}" data-date="${ds}">
         <div class="meals-day-head">
           <h3>${escapeHtml(mealsFmtDate(ds))}</h3>
@@ -269,7 +306,8 @@ function renderMealsWeek() {
           ${away && !items.length ? "" : `<div class="rol-checklist meals-day-list">${itemsHtml || `<div class="journal-empty">Nothing planned.</div>`}</div>`}
         </div>
       </div>`;
-  }).join("");
+  }).join("") + (upcoming && days.length === 1 && !mealsPlan.some((p) => p.plan_date === today)
+    ? `<div class="journal-empty meals-upcoming-empty">Nothing planned ahead yet — add a meal above.</div>` : "");
 
   document.querySelectorAll("#mealsWeek .meal-cooked-toggle").forEach((input) => {
     input.addEventListener("change", () => toggleMealCooked(Number(input.closest(".meal-item").dataset.id), input));
@@ -347,10 +385,10 @@ function mealsCalDinners(days) {
   const fresh = mealsCalFeeds && mealsCalFeeds.sig === sig && Date.now() - mealsCalFeeds.fetchedAt < CALENDAR_TTL_MS;
   if (!fresh) mealsCalLoad();
   if (!mealsCalFeeds || !mealsCalFeeds.feeds.length || mealsCalFeeds.sig !== sig) return null;
-  const key = days[0];
+  const key = days[0] + "~" + days[days.length - 1];
   if (mealsCalWeek && mealsCalWeek.key === key && mealsCalWeek.fetchedAt === mealsCalFeeds.fetchedAt) return mealsCalWeek.dinners;
   const start = new Date(days[0] + "T00:00:00");
-  const end = new Date(start); end.setDate(end.getDate() + 7);
+  const end = new Date(days[days.length - 1] + "T00:00:00"); end.setDate(end.getDate() + 1);
   const dinners = {};
   mealsCalFeeds.feeds.forEach((f) => {
     let events = [];
@@ -486,9 +524,16 @@ async function mealsDragKey(e, handle) {
   const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
   if (!step) return;
   e.preventDefault();
-  const days = [...document.querySelectorAll("#mealsWeek .meals-day")].map((el) => el.dataset.date);
   const from = handle.closest(".meals-day").dataset.date;
-  const to = days[days.indexOf(from) + step];
+  let to;
+  if (mealsView === "upcoming") {
+    const d = new Date(from + "T00:00:00"); d.setDate(d.getDate() + step);
+    to = toLocalDateStr(d);
+    if (to < todayLocalStr()) return;
+  } else {
+    const days = [...document.querySelectorAll("#mealsWeek .meals-day")].map((el) => el.dataset.date);
+    to = days[days.indexOf(from) + step];
+  }
   if (!to) return;
   const planId = Number(handle.closest(".meal-item").dataset.id);
   await moveMealPlan(planId, to);
@@ -636,7 +681,7 @@ function mealsWeekDays() {
 
 // One line above the week: which planned (not yet cooked) meals still need shopping.
 function renderMealsShopSummary(days) {
-  if (!days) days = mealsWeekDays();
+  if (!days) days = mealsVisibleDays();
   const el = document.getElementById("mealsShopSummary");
   // Nothing to shop for on days we're away.
   const open = mealsPlan.filter((p) => days.includes(p.plan_date) && !p.cooked_at && !p.eating_out && !mealsAwayOn(p.plan_date));
@@ -1058,6 +1103,7 @@ async function addMealPlan(recipeId, date, slot) {
 
 function mealsJumpToDate(date) {
   mealsWeekStart = mealsMonday(new Date(date + "T00:00:00"));
+  if (mealsView === "upcoming" && date < todayLocalStr()) { mealsView = "week"; localStorage.setItem("mealsView", "week"); }
   renderMeals();
 }
 
@@ -1328,6 +1374,7 @@ document.getElementById("mealsAwayWeekBtn").addEventListener("click", (e) => {
   const days = mealsWeekDays();
   toggleMealAway(days, !days.every((ds) => mealsAwayOn(ds)), e.currentTarget);
 });
+document.querySelectorAll(".meals-view-btn").forEach((b) => b.addEventListener("click", () => setMealsView(b.dataset.view)));
 document.getElementById("mealsThisWeekBtn").addEventListener("click", () => {
   mealsWeekStart = mealsMonday(new Date());
   renderMeals();
