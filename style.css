@@ -2759,6 +2759,14 @@ a.lists-item-title:hover { text-decoration: underline; }
 .grocery-due li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--panel-border); border-radius: 8px; background: var(--bg); }
 .grocery-due-name { font-weight: 600; }
 .grocery-overdue { color: var(--warn); }
+.grocery-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); column-gap: 20px; }
+.grocery-rank, .grocery-new { list-style: none; margin: 8px 0 0; padding: 0; max-height: 520px; overflow-y: auto; }
+.grocery-rank li, .grocery-new li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--panel-border); }
+.grocery-rank-main { flex: 1; min-width: 0; }
+.grocery-rank-name { font-weight: 600; }
+.grocery-bar { height: 6px; border-radius: 3px; background: var(--panel-border); margin: 4px 0 2px; overflow: hidden; }
+.grocery-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.grocery-new-tag { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--accent); color: #fff; }
 .grocery-add-btn { font-size: 12px; padding: 4px 10px; white-space: nowrap; }
 .grocery-add-btn.on-list { opacity: 0.6; cursor: default; }
 #groceryTable td.num, #groceryTable th.num { text-align: right; }

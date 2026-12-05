@@ -4,7 +4,7 @@
 // shopping list in the Lists tab.
 
 let groceriesLoadedOnce = false;
-let groceryItems = [];     // [{id, name, function}]
+let groceryItems = [];     // [{id, name, function, department}]
 let groceryOrders = [];    // [{id, retailer, order_date, total, external_id, status}] newest first
 let groceryLines = [];     // [{id, order_id, item_id, quantity, product_name, size, unit_price, line_total}]
 let groceryCategories = []; // ["Kid Breakfast", …] from grocery_item_functions
@@ -36,7 +36,7 @@ async function loadGroceriesData() {
   let res;
   try {
     res = await withTimeout(Promise.all([
-      sb.from("grocery_items").select("id, name, function").order("name"),
+      sb.from("grocery_items").select("id, name, function, department").order("name"),
       sb.from("grocery_orders").select("id, retailer, order_date, total, external_id, status").neq("status", "cart").order("order_date", { ascending: false }),
       sb.from("grocery_order_items").select("id, order_id, item_id, quantity, product_name, size, unit_price, line_total"),
       sb.from("grocery_item_functions").select("name, sort_order").order("sort_order"),
@@ -95,6 +95,7 @@ function buildGroceryStats() {
     return {
       item: i,
       times: dates.length,
+      share: groceryOrders.length ? dates.length / groceryOrders.length : 0,
       qty: s.qty,
       spent: s.spent || null,
       avgPrice: s.priced ? s.unitSum / s.priced : null,
@@ -133,6 +134,13 @@ function fillGroceryFilters() {
   ].join("");
   if (saved && groceryShoppingLists.some((l) => String(l.id) === saved)) listSel.value = saved;
   else listSel.value = groceryShoppingLists.length ? String(groceryShoppingLists[0].id) : "new";
+
+  const aisleSel = document.getElementById("groceryAisleFilter");
+  const wantAisle = aisleSel.value;
+  const aisles = [...new Set(groceryStats.map((s) => s.item.department).filter(Boolean))].sort();
+  aisleSel.innerHTML = [`<option value="">All aisles</option>`,
+    ...aisles.map((a) => `<option value="${escG(a)}">${escG(a)}</option>`)].join("");
+  aisleSel.value = aisles.includes(wantAisle) ? wantAisle : "";
 
   const catSel = document.getElementById("groceryCategoryFilter");
   const want = catSel.value;
@@ -186,6 +194,8 @@ document.getElementById("groceryListSelect").addEventListener("change", async (e
 // ---------- render ----------
 function renderGroceries() {
   renderGroceryCards();
+  renderGroceryStaples();
+  renderGroceryNew();
   renderGroceryDue();
   renderGroceryTable();
   renderGroceryOrders();
@@ -217,6 +227,46 @@ function bindGroceryAddBtns(root) {
   root.querySelectorAll(".grocery-add-btn:not([disabled])").forEach((btn) => {
     btn.addEventListener("click", () => { btn.disabled = true; addGroceriesToList([btn.dataset.name]); });
   });
+}
+
+const GROCERY_NEW_DAYS = 30;
+const GROCERY_STAPLE_SHARE = 0.25;
+
+function isNewGrocery(s) {
+  return s.first && daysBetween(s.first, todayLocalStr()) <= GROCERY_NEW_DAYS;
+}
+
+function renderGroceryStaples() {
+  const el = document.getElementById("groceryStaplesList");
+  const top = groceryStats.filter((s) => s.times >= 2)
+    .sort((a, b) => b.times - a.times || b.qty - a.qty).slice(0, 15);
+  if (!top.length) { el.innerHTML = `<div class="journal-empty">Nothing bought more than once yet.</div>`; return; }
+  el.innerHTML = `<ol class="grocery-rank">${top.map((s) => `
+    <li>
+      <div class="grocery-rank-main">
+        <div class="grocery-rank-name">${escG(s.item.name)}</div>
+        <div class="grocery-bar"><span style="width:${Math.round(s.share * 100)}%"></span></div>
+        <div class="job-table-sub">${s.times} of ${groceryOrders.length} orders (${Math.round(s.share * 100)}%)${s.every ? ` · every ~${s.every}d` : ""} · ${Number(s.qty.toFixed(1))} total</div>
+      </div>
+      ${groceryAddBtn(s.item.name)}
+    </li>`).join("")}</ol>`;
+  bindGroceryAddBtns(el);
+}
+
+function renderGroceryNew() {
+  const el = document.getElementById("groceryNewList");
+  const fresh = groceryStats.filter(isNewGrocery).sort((a, b) => b.first.localeCompare(a.first) || a.item.name.localeCompare(b.item.name));
+  document.getElementById("groceryNewCount").textContent = fresh.length ? `(${fresh.length})` : "";
+  if (!fresh.length) { el.innerHTML = `<div class="journal-empty">Nothing new in the last ${GROCERY_NEW_DAYS} days.</div>`; return; }
+  el.innerHTML = `<ul class="grocery-new">${fresh.map((s) => `
+    <li>
+      <div>
+        <div class="grocery-rank-name">${escG(s.item.name)}</div>
+        <div class="job-table-sub">${fmtGroceryDate(s.first)}${s.item.department ? ` · ${escG(s.item.department)}` : ""}${s.times > 1 ? ` · bought again (${s.times}×)` : ""} · ${fmtMoney(s.avgPrice)}</div>
+      </div>
+      ${groceryAddBtn(s.item.name)}
+    </li>`).join("")}</ul>`;
+  bindGroceryAddBtns(el);
 }
 
 function groceryDueItems() {
@@ -256,6 +306,8 @@ document.getElementById("groceryAddAllDueBtn").addEventListener("click", () => {
 const GROCERY_SORT_VALUE = {
   name: (s) => s.item.name.toLowerCase(),
   category: (s) => (s.item.function || "").toLowerCase() || null,
+  aisle: (s) => (s.item.department || "").toLowerCase() || null,
+  first: (s) => s.first,
   times: (s) => s.times,
   qty: (s) => s.qty,
   last: (s) => s.last,
@@ -267,10 +319,17 @@ const GROCERY_SORT_VALUE = {
 function renderGroceryTable() {
   const text = document.getElementById("groceryFilterInput").value.trim().toLowerCase();
   const cat = document.getElementById("groceryCategoryFilter").value;
-  const repeatOnly = document.getElementById("groceryRepeatOnly").checked;
+  const view = document.getElementById("groceryViewFilter").value;
+  const aisle = document.getElementById("groceryAisleFilter").value;
+  const inView = (s) => !view
+    || (view === "staples" && s.share >= GROCERY_STAPLE_SHARE)
+    || (view === "repeat" && s.times > 1)
+    || (view === "once" && s.times === 1)
+    || (view === "new" && isNewGrocery(s));
   const valueFn = GROCERY_SORT_VALUE[grocerySort.key];
   const rows = groceryStats
-    .filter((s) => (!repeatOnly || s.times > 1)
+    .filter((s) => inView(s)
+      && (!aisle || s.item.department === aisle)
       && (!cat || (cat === "none" ? !s.item.function : s.item.function === cat))
       && (!text || `${s.item.name} ${s.productNames.join(" ")}`.toLowerCase().includes(text)))
     .sort((a, b) => compareNullsLast(valueFn(a), valueFn(b), grocerySort.dir) || a.item.name.localeCompare(b.item.name));
@@ -282,7 +341,7 @@ function renderGroceryTable() {
 
   const body = document.getElementById("groceryTableBody");
   if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="8" class="journal-empty">${groceryStats.length ? "No items match your filter." : "No purchases yet."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="10" class="journal-empty">${groceryStats.length ? "No items match your filter." : "No purchases yet."}</td></tr>`;
     return;
   }
   const catOptions = (cur) => [`<option value="">Uncategorized</option>`,
@@ -291,9 +350,11 @@ function renderGroceryTable() {
     <tr data-item-id="${s.item.id}">
       <td>${escG(s.item.name)}${s.productNames.length && !(s.productNames.length === 1 && s.productNames[0] === s.item.name)
         ? `<div class="job-table-sub" title="${escG(s.productNames.join("\n"))}">${escG(s.productNames[0])}${s.productNames.length > 1 ? ` +${s.productNames.length - 1} more` : ""}</div>` : ""}</td>
+      <td class="job-table-sub">${escG(s.item.department || "")}</td>
       <td><select class="grocery-cat-select">${catOptions(s.item.function)}</select></td>
-      <td class="num">${s.times}</td>
+      <td class="num">${s.times}<div class="job-table-sub">${Math.round(s.share * 100)}%</div></td>
       <td class="num">${Number(s.qty.toFixed(2))}</td>
+      <td>${fmtGroceryDate(s.first)}${isNewGrocery(s) ? ` <span class="grocery-new-tag">new</span>` : ""}</td>
       <td>${fmtGroceryDate(s.last)}</td>
       <td>${s.every ? `~${s.every}d` : `<span class="job-table-empty">—</span>`}</td>
       <td class="num">${fmtMoney(s.avgPrice)}</td>
@@ -318,11 +379,11 @@ document.querySelectorAll("#groceryTable th[data-sort]").forEach((th) => {
   th.addEventListener("click", () => {
     const key = th.dataset.sort;
     if (grocerySort.key === key) grocerySort.dir *= -1;
-    else grocerySort = { key, dir: key === "name" || key === "category" ? 1 : -1 };
+    else grocerySort = { key, dir: ["name", "category", "aisle"].includes(key) ? 1 : -1 };
     renderGroceryTable();
   });
 });
-["groceryFilterInput", "groceryCategoryFilter", "groceryRepeatOnly"].forEach((id) => {
+["groceryFilterInput", "groceryViewFilter", "groceryAisleFilter", "groceryCategoryFilter"].forEach((id) => {
   document.getElementById(id).addEventListener(id === "groceryFilterInput" ? "input" : "change", renderGroceryTable);
 });
 

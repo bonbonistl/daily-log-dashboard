@@ -79,6 +79,19 @@
           <div id="groceryCards" class="cards"></div>
         </section>
 
+        <div class="grocery-split">
+          <section class="panel">
+            <h2>Our Staples</h2>
+            <p class="hint drawer-hint">What we buy most — the share of orders each item was in.</p>
+            <div id="groceryStaplesList"></div>
+          </section>
+          <section class="panel">
+            <h2>New Lately <span id="groceryNewCount" class="hint"></span></h2>
+            <p class="hint drawer-hint">Bought for the first time in the last 30 days.</p>
+            <div id="groceryNewList"></div>
+          </section>
+        </div>
+
         <section class="panel">
           <div class="panel-heading-row">
             <h2>Buy Again Soon <span id="groceryDueCount" class="hint"></span></h2>
@@ -95,17 +108,26 @@
           <h2>What We Buy</h2>
           <div class="table-filter-row">
             <input type="text" id="groceryFilterInput" placeholder="Filter items…" />
+            <select id="groceryViewFilter">
+              <option value="">All items</option>
+              <option value="staples">Staples (in 25%+ of orders)</option>
+              <option value="repeat">Bought more than once</option>
+              <option value="once">Bought once</option>
+              <option value="new">New in the last 30 days</option>
+            </select>
+            <select id="groceryAisleFilter"></select>
             <select id="groceryCategoryFilter"></select>
-            <label class="table-filter-checkbox"><input type="checkbox" id="groceryRepeatOnly" /> Bought more than once</label>
             <span id="groceryTableCount" class="table-count"></span>
           </div>
           <table class="data-table" id="groceryTable">
             <thead>
               <tr>
                 <th class="sortable-th" data-sort="name">Item<span class="sort-indicator"></span></th>
+                <th class="sortable-th" data-sort="aisle">Aisle<span class="sort-indicator"></span></th>
                 <th class="sortable-th" data-sort="category">Category<span class="sort-indicator"></span></th>
-                <th class="sortable-th num" data-sort="times" title="Number of orders it was in">Orders<span class="sort-indicator"></span></th>
+                <th class="sortable-th num" data-sort="times" title="Number of orders it was in, and the share of all orders">Orders<span class="sort-indicator"></span></th>
                 <th class="sortable-th num" data-sort="qty">Qty<span class="sort-indicator"></span></th>
+                <th class="sortable-th" data-sort="first">First bought<span class="sort-indicator"></span></th>
                 <th class="sortable-th" data-sort="last">Last bought<span class="sort-indicator"></span></th>
                 <th class="sortable-th" data-sort="every" title="Typical days between orders">Every<span class="sort-indicator"></span></th>
                 <th class="sortable-th num" data-sort="price">Avg price<span class="sort-indicator"></span></th>

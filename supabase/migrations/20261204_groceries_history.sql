@@ -96,3 +96,8 @@ alter table public.lists add constraint lists_list_type_check
 
 -- Items imported without a category show as "Uncategorized" until someone picks one.
 alter table public.grocery_items alter column function drop not null;
+
+-- Instacart's aisle (Produce, Dairy & Eggs…) per item; import_grocery_order now accepts
+-- items[].department and fills it on items that don't have one yet.
+alter table public.grocery_items add column department text;
+-- (import_grocery_order re-created with department support — see migration grocery_items_department)
