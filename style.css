@@ -1742,6 +1742,23 @@ button:hover { border-color: var(--accent); }
 .headline-warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .headline-info { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .headline-good { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.alert-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.alert-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; border-radius: 8px;
+  border-left: 3px solid var(--muted);
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
+}
+.alert-item.headline-low { opacity: 0.85; }
+.alert-body { flex: 1; min-width: 0; }
+.alert-title { font-size: 14px; font-weight: 600; color: var(--text); }
+.alert-detail { font-size: 13px; color: var(--text); margin-top: 3px; white-space: pre-wrap; }
+.alert-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.alert-late { color: var(--danger); font-weight: 600; }
+.alert-link { color: var(--accent); }
+.alert-done-btn, .alert-undo { flex-shrink: 0; font-size: 13px; padding: 4px 10px; }
+.alert-done .alert-title { font-weight: 400; text-decoration: line-through; color: var(--muted); }
+.today-alerts .today-toggle { margin-top: 2px; }
 .today-dateline { color: var(--muted); font-size: 14px; margin-top: 4px; }
 .today-loading { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
 

@@ -21,6 +21,7 @@ const INACTIVE_JOB_STATUSES = ["declined", "auto_declined", "not_a_match"];
 const JOB_STAGE_RANK = { offered: 0, interviewing: 1, heard_back: 2, applied: 3, watching: 4 };
 const JOB_STALE_DAYS = 10;
 const MEALS_AHEAD_DAYS = 7;
+const ALERT_DONE_KEEP_DAYS = 7;
 
 function addDaysLocal(d, n) {
   const x = new Date(d);
@@ -69,6 +70,10 @@ async function loadTodayData() {
     // Days marked "✈️ Away" on the meal plan — nothing to cook, so no dinner nags.
     sb.from("meal_away").select("away_date")
       .gte("away_date", todayStr).lte("away_date", toLocalDateStr(addDaysLocal(new Date(), MEALS_AHEAD_DAYS - 1))),
+    // Alerts (Claude writes these into Supabase): every open one, plus the last week's done ones for undo.
+    sb.from("alerts").select("*")
+      .or(`done_at.is.null,done_at.gte.${addDaysLocal(new Date(), -ALERT_DONE_KEEP_DAYS).toISOString()}`)
+      .order("created_at", { ascending: false }),
   ]);
 
   let results;
@@ -86,7 +91,7 @@ async function loadTodayData() {
     return;
   }
 
-  const [practicesRes, habitLogRes, peopleRes, openingsRes, businessesRes, logRes, planRes, prayersRes, disruptionsRes, checkinsRes, mealPlanRes, mealAwayRes] = results;
+  const [practicesRes, habitLogRes, peopleRes, openingsRes, businessesRes, logRes, planRes, prayersRes, disruptionsRes, checkinsRes, mealPlanRes, mealAwayRes, alertsRes] = results;
   todayData = {
     practices: practicesRes.data,
     habitLog: habitLogRes.data,
@@ -100,6 +105,7 @@ async function loadTodayData() {
     checkins: checkinsRes.data,
     mealPlan: mealPlanRes.data,
     mealAway: new Set((mealAwayRes.data || []).map((a) => a.away_date)),
+    alerts: alertsRes.data || [],
   };
   todayLoadedOnce = true;
   statusEl.classList.add("hidden");
@@ -112,6 +118,7 @@ function renderTodayDashboard() {
   const now = new Date();
   const todayStr = todayLocalStr();
   renderTodayGreeting(now);
+  renderTodayAlerts();
   renderTodayHabits(now, todayStr);
   renderTodayCheckins(todayStr);
   renderTodayCheckinPatterns();
@@ -1442,4 +1449,98 @@ function renderTodayCheckinPatterns() {
       <div class="pattern-baseline">What each cause tends to bring up, and how those moments felt (red = hard, green = good).</div>
       ${body}
     </details>`;
+}
+
+// ---------- alerts ----------
+// Rows in `alerts` are written by Claude (or anything else) when it finds something that
+// needs doing. They stay at the top of Today until marked done; recently done ones sit
+// behind a toggle so a mis-tap can be undone.
+const ALERT_PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
+const ALERT_PRIORITY_TONE = { urgent: "urgent", high: "warn", normal: "info", low: "low" };
+let todayShowDoneAlerts = false;
+
+function alertAgo(ts) {
+  const mins = Math.round((Date.now() - new Date(ts)) / 60000);
+  if (mins < 60) return mins <= 1 ? "just now" : `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.round(hrs / 24);
+  return `${days}d ago`;
+}
+
+function alertDueLabel(due) {
+  if (!due) return "";
+  const diff = Math.round((new Date(due + "T00:00") - new Date(todayLocalStr() + "T00:00")) / 86400000);
+  if (diff < 0) return { text: `due ${-diff === 1 ? "yesterday" : `${-diff}d ago`}`, late: true };
+  if (diff === 0) return { text: "due today", late: true };
+  if (diff === 1) return { text: "due tomorrow", late: false };
+  return { text: `due ${new Date(due + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}`, late: false };
+}
+
+function alertItemHtml(a) {
+  const tone = ALERT_PRIORITY_TONE[a.priority] || "info";
+  const due = alertDueLabel(a.due_date);
+  const link = a.link ? `<a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
+  const meta = [
+    a.category ? escHtml(a.category) : "",
+    due ? `<span class="${due.late ? "alert-late" : ""}">${due.text}</span>` : "",
+    `${a.source === "claude" ? "from Claude" : escHtml(a.source)} · ${alertAgo(a.created_at)}`,
+  ].filter(Boolean).join(" · ");
+  if (a.done_at) {
+    return `<div class="alert-item alert-done">
+      <div class="alert-body"><div class="alert-title">${escHtml(a.title)}</div>
+        <div class="alert-meta">done ${alertAgo(a.done_at)}</div></div>
+      <button type="button" class="alert-undo" data-alert-undo="${a.id}">Undo</button>
+    </div>`;
+  }
+  return `<div class="alert-item headline-${tone}">
+    <div class="alert-body">
+      <div class="alert-title">${escHtml(a.title)}</div>
+      ${a.detail ? `<div class="alert-detail">${escHtml(a.detail)}</div>` : ""}
+      <div class="alert-meta">${meta}${link ? ` · ${link}` : ""}</div>
+    </div>
+    <button type="button" class="alert-done-btn" data-alert-done="${a.id}" title="Mark done">✓ Done</button>
+  </div>`;
+}
+
+function renderTodayAlerts() {
+  const el = document.getElementById("todayAlerts");
+  if (!el || !todayData) return;
+  const open = todayData.alerts.filter((a) => !a.done_at).sort((a, b) =>
+    (ALERT_PRIORITY_RANK[a.priority] ?? 2) - (ALERT_PRIORITY_RANK[b.priority] ?? 2) ||
+    (a.due_date || "9999").localeCompare(b.due_date || "9999") ||
+    new Date(b.created_at) - new Date(a.created_at));
+  const done = todayData.alerts.filter((a) => a.done_at).sort((a, b) => new Date(b.done_at) - new Date(a.done_at));
+  if (!open.length && !done.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+  el.classList.remove("hidden");
+  el.innerHTML = `
+    <div class="today-headlines-title">Alerts ${open.length ? `<span class="today-count">${open.length} open</span>` : ""}</div>
+    ${open.length ? `<div class="alert-list">${open.map(alertItemHtml).join("")}</div>`
+      : `<div class="today-allclear">✓ All alerts handled.</div>`}
+    ${done.length ? `
+      <button type="button" class="today-toggle" id="todayAlertsDoneToggle">${todayShowDoneAlerts ? "Hide" : "Show"} recently done (${done.length})</button>
+      ${todayShowDoneAlerts ? `<div class="alert-list">${done.map(alertItemHtml).join("")}</div>` : ""}` : ""}
+  `;
+  el.querySelectorAll("[data-alert-done]").forEach((btn) =>
+    btn.addEventListener("click", () => setAlertDone(Number(btn.dataset.alertDone), true)));
+  el.querySelectorAll("[data-alert-undo]").forEach((btn) =>
+    btn.addEventListener("click", () => setAlertDone(Number(btn.dataset.alertUndo), false)));
+  document.getElementById("todayAlertsDoneToggle")?.addEventListener("click", () => {
+    todayShowDoneAlerts = !todayShowDoneAlerts;
+    renderTodayAlerts();
+  });
+}
+
+async function setAlertDone(id, done) {
+  const a = todayData?.alerts.find((x) => x.id === id);
+  if (!a) return;
+  const prev = a.done_at;
+  a.done_at = done ? new Date().toISOString() : null;
+  renderTodayAlerts();
+  const { error } = await sb.from("alerts").update({ done_at: a.done_at }).eq("id", id);
+  if (error) {
+    a.done_at = prev;
+    renderTodayAlerts();
+    alert("Couldn't update alert: " + error.message);
+  }
 }
