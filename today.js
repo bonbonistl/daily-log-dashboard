@@ -246,7 +246,7 @@ function calendarEventsForDay(icsText, calName, dayStart, dayEnd) {
     const s = start.toJSDate();
     const e = end ? end.toJSDate() : new Date(s.getTime() + (allDay ? 86400000 : 0));
     if (s < dayEnd && (e > dayStart || (e.getTime() === s.getTime() && s >= dayStart))) {
-      out.push({ title: ev.summary || "(No title)", location: ev.location || "", start: s, end: e, allDay, cal: calName });
+      out.push({ uid: ev.uid || "", title: ev.summary || "(No title)", location: ev.location || "", start: s, end: e, allDay, cal: calName });
     }
   };
 
@@ -287,6 +287,33 @@ async function loadTodayCalendar() {
     .finally(() => { todayCalendarInflight = null; renderTodayCalendar(); });
 }
 
+// Events you've marked done today. Stored in user_settings so it follows you across devices;
+// only today's marks are kept (a new day starts clean). Key = event uid + start time, so each
+// occurrence of a recurring event is marked separately.
+let todayShowDoneEvents = false;
+const calendarEventKey = (e) => `${e.uid}|${e.start.toISOString()}`;
+function calendarDoneKeys() {
+  const v = userSettings.calendar_done;
+  return new Set(v && v.day === todayLocalStr() ? v.keys || [] : []);
+}
+const isCalendarEventDone = (e) => calendarDoneKeys().has(calendarEventKey(e));
+
+async function setCalendarEventDone(key, done) {
+  const keys = calendarDoneKeys();
+  if (done) keys.add(key); else keys.delete(key);
+  const prev = userSettings.calendar_done;
+  userSettings.calendar_done = { day: todayLocalStr(), keys: [...keys] };
+  renderTodayCalendar();
+  try {
+    await saveUserSetting("calendar_done", userSettings.calendar_done);
+  } catch (err) {
+    console.warn("Couldn't save calendar done state", err);
+    userSettings.calendar_done = prev;
+    renderTodayCalendar();
+    alert("Couldn't save that — try again.");
+  }
+}
+
 function renderTodayCalendar() {
   const el = document.getElementById("todayCalendar");
   const countEl = document.getElementById("todayCalendarCount");
@@ -301,25 +328,52 @@ function renderTodayCalendar() {
   const now = new Date();
   const { events, errors, multi } = todayCalendar;
   const fmt = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const remaining = events.filter((e) => e.allDay || e.end > now).length;
+  const doneKeys = calendarDoneKeys();
+  const isDone = (e) => doneKeys.has(calendarEventKey(e));
+  const open = events.filter((e) => !isDone(e));
+  const done = events.filter(isDone);
+  const remaining = open.filter((e) => e.allDay || e.end > now).length;
   countEl.textContent = events.length ? `${remaining} of ${events.length} left` : "";
 
-  const rows = events.map((e) => {
+  const rowHtml = (e, isDoneRow) => {
     const past = !e.allDay && e.end <= now;
-    const current = !e.allDay && e.start <= now && e.end > now;
+    const current = !isDoneRow && !e.allDay && e.start <= now && e.end > now;
     const when = e.allDay ? "All day" : `${fmt(e.start)} – ${fmt(e.end)}${current ? " · Now" : ""}`;
     return `
-      <div class="today-row ${current ? "today-row-highlight" : ""} ${past ? "today-row-past" : ""}">
+      <div class="today-row ${current ? "today-row-highlight" : ""} ${past || isDoneRow ? "today-row-past" : ""} ${isDoneRow ? "today-row-done" : ""}">
         <div class="today-row-main">
           <div class="today-row-title">${escHtml(e.title)}</div>
           <div class="today-row-sub">${when}${e.location ? ` · ${escHtml(e.location)}` : ""}</div>
         </div>
         ${multi ? `<span class="today-item-tag">${escHtml(e.cal)}</span>` : ""}
+        <label class="today-celebrate" title="${isDoneRow ? "Move back to the list" : "Mark done"}">
+          <input type="checkbox" class="today-cal-done" data-key="${escHtml(calendarEventKey(e))}" ${isDoneRow ? "checked" : ""} />
+          Done
+        </label>
       </div>`;
-  }).join("");
+  };
+
+  let html = open.map((e) => rowHtml(e, false)).join("");
+  if (!html && events.length) html = `<div class="today-allclear">✓ Everything on today's calendar is done</div>`;
+  if (done.length) {
+    html += `
+      <button type="button" class="today-toggle" id="todayCalendarDoneToggle">
+        ${todayShowDoneEvents ? "▾" : "▸"} Done <span class="hint">${done.length}</span>
+      </button>
+      ${todayShowDoneEvents ? done.map((e) => rowHtml(e, true)).join("") : ""}`;
+  }
   const errorNote = errors.length
     ? `<div class="drawer-hint today-calendar-error">Couldn't load: ${errors.map(escHtml).join(", ")}</div>` : "";
-  el.innerHTML = (rows || `<div class="journal-empty">Nothing on the calendar today.</div>`) + errorNote;
+  el.innerHTML = (html || `<div class="journal-empty">Nothing on the calendar today.</div>`) + errorNote;
+
+  el.querySelectorAll(".today-cal-done").forEach((cb) => {
+    cb.addEventListener("change", () => setCalendarEventDone(cb.dataset.key, cb.checked));
+  });
+  const toggle = document.getElementById("todayCalendarDoneToggle");
+  if (toggle) toggle.addEventListener("click", () => {
+    todayShowDoneEvents = !todayShowDoneEvents;
+    renderTodayCalendar();
+  });
   renderTodayHeadlines();
 }
 
@@ -363,7 +417,7 @@ function todayHeadlines(now) {
     } else if (now.getHours() < 20 && !todayData?.mealAway?.has(todayStr)) {
       add(now.getHours() >= 14 ? "warn" : "info", "🍽️", "No dinner on the calendar yet", "todayCalendarPanel");
     }
-    const events = todayCalendar.events.filter((e) => !isDinner(e));
+    const events = todayCalendar.events.filter((e) => !isDinner(e) && !isCalendarEventDone(e));
     const timed = events.filter((e) => !e.allDay);
     const current = timed.find((e) => e.start <= now && e.end > now);
     const next = timed.find((e) => e.start > now);
