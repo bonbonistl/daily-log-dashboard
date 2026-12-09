@@ -1457,7 +1457,9 @@ button:hover { border-color: var(--accent); }
 .job-status-badge.status-offered { background: rgba(15, 118, 110, 0.14); color: var(--accent); }
 .job-status-badge.status-declined,
 .job-status-badge.status-auto_declined { background: rgba(220, 38, 38, 0.12); color: var(--danger); }
-.job-status-badge.status-not_a_match { background: var(--panel-border); color: var(--muted); }
+.job-status-badge.status-not_a_match,
+.job-status-badge.status-didnt_apply,
+.job-status-badge.status-gone_quiet { background: var(--panel-border); color: var(--muted); }
 
 .add-opening-form {
   display: flex;

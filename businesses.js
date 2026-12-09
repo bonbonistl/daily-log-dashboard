@@ -16,12 +16,14 @@ const JOB_STATUSES = [
   { key: "declined", label: "Declined" },
   { key: "auto_declined", label: "Auto-Declined" },
   { key: "not_a_match", label: "Not a Match" },
+  { key: "didnt_apply", label: "Didn't Apply" },
+  { key: "gone_quiet", label: "Gone Quiet" },
 ];
 const JOB_STATUS_LABELS = Object.fromEntries(JOB_STATUSES.map((s) => [s.key, s.label]));
 
 // Openings in these statuses drop out of the pipeline (cards, table, counts) and
 // show only in the Job Listing Archive below the table.
-const ARCHIVED_JOB_STATUSES = ["auto_declined", "not_a_match"];
+const ARCHIVED_JOB_STATUSES = ["auto_declined", "not_a_match", "didnt_apply", "gone_quiet"];
 const isArchivedOpening = (o) => ARCHIVED_JOB_STATUSES.includes(o.status);
 const activeJobOpenings = () => jobOpenings.filter((o) => !isArchivedOpening(o));
 
@@ -377,7 +379,7 @@ function renderJobArchive() {
   document.getElementById("jobArchiveCount").textContent = archived.length ? `(${archived.length})` : "";
   const listEl = document.getElementById("jobArchiveList");
   if (!archived.length) {
-    listEl.innerHTML = `<div class="journal-empty">Nothing archived. Set an opening's status to "Auto-Declined" or "Not a Match" to move it here.</div>`;
+    listEl.innerHTML = `<div class="journal-empty">Nothing archived. Set an opening's status to "Auto-Declined", "Not a Match", "Didn't Apply" or "Gone Quiet" to move it here.</div>`;
     return;
   }
 
