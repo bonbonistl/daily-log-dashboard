@@ -1091,7 +1091,10 @@ function renderTodayCheckins(todayStr) {
             : (checkinCausesShowAll && suggestions.length > CHECKIN_CAUSES_SHOWN ? `<button type="button" class="disruption-suggestion-more" data-more="0">Show fewer</button>` : "")}
         </div>
         <div class="disruption-form-row">
-          <input type="text" class="checkin-cause-input" maxlength="120" placeholder="New cause — work deadline, kids, poor sleep…" aria-label="What's causing it" />
+          <div class="checkin-cause-wrap">
+            <input type="text" class="checkin-cause-input" maxlength="120" placeholder="New cause — work deadline, kids, poor sleep…" aria-label="What's causing it" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" />
+            <ul class="checkin-cause-suggest" role="listbox" hidden></ul>
+          </div>
           <button type="button" class="checkin-cause-add">Add</button>
         </div>
         <input type="text" class="checkin-note" maxlength="500" placeholder="A few words (optional)" value="${escHtml(editable.note || "")}" />
@@ -1172,9 +1175,12 @@ function renderTodayCheckins(todayStr) {
       renderTodayCheckins(todayStr);
     });
     const causeInput = box.querySelector(".checkin-cause-input");
-    const addTyped = () => { const v = causeInput.value.trim(); if (v) { causeInput.value = ""; causeInput.blur(); addCheckinCause(editable, v); } };
-    box.querySelector(".checkin-cause-add").addEventListener("click", addTyped);
-    causeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addTyped(); } });
+    const addCause = (v) => { v = v.trim(); if (v) { causeInput.value = ""; causeInput.blur(); addCheckinCause(editable, v); } };
+    const typeahead = setupCauseTypeahead(causeInput, box.querySelector(".checkin-cause-suggest"), () => {
+      const mine = new Set((editable.causes || []).map(causeKey));
+      return allCheckinCauses().filter((e) => !mine.has(causeKey(e.label)));
+    }, addCause);
+    box.querySelector(".checkin-cause-add").addEventListener("click", () => addCause(typeahead.pick() ?? causeInput.value));
 
     const note = box.querySelector(".checkin-note");
     const save = () => { clearTimeout(checkinNoteTimer); const v = note.value.trim() || null; if (v !== (editable.note || null)) updateCheckin(editable, { note: v }, true); };
@@ -1185,6 +1191,60 @@ function renderTodayCheckins(todayStr) {
   el.querySelectorAll(".checkin-entry-delete").forEach((btn) => {
     btn.addEventListener("click", () => deleteCheckin(Number(btn.closest(".checkin-entry").dataset.id)));
   });
+}
+
+// Type-ahead for the cause box: as you type, saved causes containing the text drop down
+// (starts-with matches first, then most used) with the match highlighted. Arrow keys move,
+// Enter/Tab or a click picks; Enter with nothing highlighted adds exactly what was typed.
+const CAUSE_SUGGEST_MAX = 8;
+function setupCauseTypeahead(input, list, getCauses, onPick) {
+  let matches = [];
+  let active = -1;
+  const close = () => { list.hidden = true; list.innerHTML = ""; matches = []; active = -1; input.setAttribute("aria-expanded", "false"); };
+  const paint = () => list.querySelectorAll("li").forEach((li, i) => li.classList.toggle("active", i === active));
+  const highlight = (label, q) => {
+    const i = label.toLowerCase().indexOf(q);
+    return escHtml(label.slice(0, i)) + `<mark>${escHtml(label.slice(i, i + q.length))}</mark>` + escHtml(label.slice(i + q.length));
+  };
+  const open = () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q) { close(); return; }
+    matches = getCauses()
+      .filter((e) => e.label.toLowerCase().includes(q))
+      .sort((a, b) => (b.label.toLowerCase().startsWith(q) - a.label.toLowerCase().startsWith(q)) || b.count - a.count)
+      .slice(0, CAUSE_SUGGEST_MAX);
+    if (!matches.length) { close(); return; }
+    // Highlight the first match only when it's an exact hit, so Enter still adds new text as typed.
+    active = matches[0].label.toLowerCase() === q ? 0 : -1;
+    list.innerHTML = matches.map((e, i) => `<li role="option" data-index="${i}"><span>${highlight(e.label, q)}</span><span class="hint">${e.count}×</span></li>`).join("");
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    paint();
+  };
+  input.addEventListener("input", open);
+  input.addEventListener("focus", open);
+  input.addEventListener("blur", () => setTimeout(close, 120));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" && matches.length) { e.preventDefault(); active = (active + 1) % matches.length; paint(); }
+    else if (e.key === "ArrowUp" && matches.length) { e.preventDefault(); active = active <= 0 ? matches.length - 1 : active - 1; paint(); }
+    else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); close(); }
+    else if ((e.key === "Tab" && active >= 0) || e.key === "Enter") {
+      e.preventDefault();
+      const v = active >= 0 ? matches[active].label : input.value;
+      close();
+      onPick(v);
+    }
+  });
+  // mousedown (not click) so the pick lands before the input's blur closes the list.
+  list.addEventListener("mousedown", (e) => {
+    const li = e.target.closest("li");
+    if (!li) return;
+    e.preventDefault();
+    const v = matches[Number(li.dataset.index)].label;
+    close();
+    onPick(v);
+  });
+  return { pick: () => (active >= 0 && !list.hidden ? matches[active].label : null) };
 }
 
 async function addCheckin(feeling) {

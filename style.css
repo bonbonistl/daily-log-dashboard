@@ -2721,6 +2721,18 @@ a.lists-item-title:hover { text-decoration: underline; }
 .checkin-details .disruption-today-list { margin: 0 0 8px; }
 .checkin-details .disruption-today-list.is-empty .hint { font-size: 12px; color: var(--muted); }
 .checkin-details .disruption-form-row { margin: 8px 0 10px; }
+.checkin-cause-wrap { position: relative; flex: 1; display: flex; }
+.checkin-cause-wrap input { flex: 1; min-width: 0; }
+.checkin-cause-suggest {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20;
+  list-style: none; margin: 0; padding: 4px; max-height: 260px; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+.checkin-cause-suggest li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.checkin-cause-suggest li .hint { font-size: 11px; color: var(--muted); }
+.checkin-cause-suggest li:hover, .checkin-cause-suggest li.active { background: rgba(15, 118, 110, 0.1); }
+.checkin-cause-suggest mark { background: rgba(180, 83, 9, 0.18); color: inherit; font-weight: 700; border-radius: 2px; padding: 0 1px; }
 .pattern-feelings { font-size: 11px; color: var(--muted); margin-top: 2px; }
 @media (max-width: 640px) {
   .checkin-feelings { grid-template-columns: repeat(4, minmax(0, 1fr)); }
