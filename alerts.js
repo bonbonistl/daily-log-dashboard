@@ -8,6 +8,30 @@ let alertsEditingId = null;
 // "active" = on Today or upcoming; "archive" = done (marked done alerts move here).
 let alertsView = "active";
 
+// Column sorting, kept separately per view and remembered in this browser. In the
+// archive the Status column is "Done on", so its sort is by when it was finished.
+const ALERTS_SORT_DEFAULTS = { active: { key: "date", dir: -1 }, archive: { key: "status", dir: -1 } };
+const ALERT_STATUS_RANK = { open: 0, upcoming: 1, done: 2 };
+let alertsSort = { ...ALERTS_SORT_DEFAULTS, ...(readTableState("alerts") || {}) };
+
+function alertSortValue(a, key, archive) {
+  switch (key) {
+    case "date": return alertSortDate(a);
+    case "title": return a.title.toLowerCase();
+    case "priority": return ALERT_PRIORITY_RANK[a.priority] ?? 2;
+    case "category": return a.category ? a.category.toLowerCase() : null;
+    case "status": return archive ? a.done_at : ALERT_STATUS_RANK[alertStatus(a).key];
+  }
+}
+
+function compareAlerts(a, b, archive) {
+  const { key, dir } = alertsSort[archive ? "archive" : "active"];
+  // Priority reads "highest first" when descending, so flip its rank (urgent = 0).
+  const d = key === "priority" ? -dir : dir;
+  return compareNullsLast(alertSortValue(a, key, archive), alertSortValue(b, key, archive), d) ||
+    alertSortDate(b).localeCompare(alertSortDate(a)) || new Date(b.created_at) - new Date(a.created_at);
+}
+
 async function loadAlertsData() {
   const loading = document.getElementById("alertsLoading");
   if (!alertsLoadedOnce) loading.classList.remove("hidden");
@@ -44,9 +68,14 @@ function renderAlertsTable() {
   document.querySelectorAll("[data-alerts-view]").forEach((b) => b.classList.toggle("on", b.dataset.alertsView === alertsView));
   const rows = alertsRows
     .filter((a) => (archive ? !!a.done_at : !a.done_at && (!filter || alertStatus(a).key === filter)))
-    .sort((a, b) => archive
-      ? new Date(b.done_at) - new Date(a.done_at)   // archive: most recently finished first
-      : alertSortDate(b).localeCompare(alertSortDate(a)) || new Date(b.created_at) - new Date(a.created_at));
+    .sort((a, b) => compareAlerts(a, b, archive));
+
+  const sort = alertsSort[archive ? "archive" : "active"];
+  document.querySelectorAll("[data-alerts-sort]").forEach((th) => {
+    th.querySelector(".sort-indicator").textContent =
+      th.dataset.alertsSort === sort.key ? (sort.dir === 1 ? " ▲" : " ▼") : "";
+  });
+  document.getElementById("alertsStatusHeader").textContent = archive ? "Done on" : "Status";
 
   const counts = { open: 0, upcoming: 0, done: 0 };
   alertsRows.forEach((a) => counts[alertStatus(a).key]++);
@@ -71,7 +100,7 @@ function renderAlertsTable() {
     const dateText = new Date(alertSortDate(a) + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" });
     const link = a.link ? ` <a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
     return `<tr class="alerts-row alerts-${st.key}">
-      <td class="alerts-date">${dateText}${a.due_date ? "" : `<div class="hint">added</div>`}${a.done_at ? `<div class="hint">done ${new Date(a.done_at).toLocaleDateString([], { month: "short", day: "numeric" })}</div>` : ""}</td>
+      <td class="alerts-date">${dateText}${a.due_date ? "" : `<div class="hint">added</div>`}</td>
       <td>
         <button type="button" class="link-btn alerts-title" data-alert-edit="${a.id}" title="Edit">${escHtml(a.title)}</button>
         ${a.detail ? `<div class="alert-detail">${escHtml(a.detail)}</div>` : ""}
@@ -79,7 +108,9 @@ function renderAlertsTable() {
       </td>
       <td><span class="alerts-priority alerts-priority-${escHtml(a.priority)}">${escHtml(a.priority)}</span></td>
       <td>${a.category ? escHtml(a.category) : ""}</td>
-      <td><span class="alerts-status alerts-status-${st.key}">${st.label}</span></td>
+      <td>${a.done_at
+        ? new Date(a.done_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })
+        : `<span class="alerts-status alerts-status-${st.key}">${st.label}</span>`}</td>
       <td class="alerts-actions">
         ${a.done_at
           ? `<button type="button" data-alert-reopen="${a.id}" title="Move back to active">Restore</button>`
@@ -165,6 +196,16 @@ document.getElementById("alertForm").addEventListener("submit", async (e) => {
 
 document.getElementById("alertCancelEditBtn").addEventListener("click", resetAlertForm);
 document.getElementById("alertsStatusFilter").addEventListener("change", renderAlertsTable);
+document.querySelectorAll("[data-alerts-sort]").forEach((th) => th.addEventListener("click", () => {
+  const view = alertsView === "archive" ? "archive" : "active";
+  const key = th.dataset.alertsSort;
+  const cur = alertsSort[view];
+  // Same column flips direction; a new column starts A→Z for text, newest/highest first otherwise.
+  const dir = cur.key === key ? -cur.dir : (key === "title" || key === "category" ? 1 : -1);
+  alertsSort = { ...alertsSort, [view]: { key, dir } };
+  writeTableState("alerts", alertsSort);
+  renderAlertsTable();
+}));
 document.querySelectorAll("[data-alerts-view]").forEach((b) => b.addEventListener("click", () => {
   alertsView = b.dataset.alertsView;
   renderAlertsTable();
