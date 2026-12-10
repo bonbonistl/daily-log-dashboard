@@ -8,11 +8,12 @@ let alertsEditingId = null;
 // "active" = on Today or upcoming; "archive" = done (marked done alerts move here).
 let alertsView = "active";
 
-// Column sorting, kept separately per view and remembered in this browser. In the
-// archive the Status column is "Done on", so its sort is by when it was finished.
+// Column sorting, kept separately per view for this visit only — every page load starts
+// most recent first (user's choice). In the archive the Status column is "Done on", so
+// its sort is by when it was finished.
 const ALERTS_SORT_DEFAULTS = { active: { key: "date", dir: -1 }, archive: { key: "status", dir: -1 } };
 const ALERT_STATUS_RANK = { open: 0, upcoming: 1, done: 2 };
-let alertsSort = { ...ALERTS_SORT_DEFAULTS, ...(readTableState("alerts") || {}) };
+let alertsSort = { ...ALERTS_SORT_DEFAULTS };
 
 function alertSortValue(a, key, archive) {
   switch (key) {
@@ -203,7 +204,6 @@ document.querySelectorAll("[data-alerts-sort]").forEach((th) => th.addEventListe
   // Same column flips direction; a new column starts A→Z for text, newest/highest first otherwise.
   const dir = cur.key === key ? -cur.dir : (key === "title" || key === "category" ? 1 : -1);
   alertsSort = { ...alertsSort, [view]: { key, dir } };
-  writeTableState("alerts", alertsSort);
   renderAlertsTable();
 }));
 document.querySelectorAll("[data-alerts-view]").forEach((b) => b.addEventListener("click", () => {
