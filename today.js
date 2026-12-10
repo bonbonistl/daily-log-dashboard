@@ -105,7 +105,8 @@ async function loadTodayData() {
     checkins: checkinsRes.data,
     mealPlan: mealPlanRes.data,
     mealAway: new Set((mealAwayRes.data || []).map((a) => a.away_date)),
-    alerts: alertsRes.data || [],
+    // Future-dated alerts are reminders for later — they pop up here on their due date.
+    alerts: (alertsRes.data || []).filter((a) => a.done_at || !a.due_date || a.due_date <= todayStr),
   };
   todayLoadedOnce = true;
   statusEl.classList.add("hidden");
@@ -1542,5 +1543,7 @@ async function setAlertDone(id, done) {
     a.done_at = prev;
     renderTodayAlerts();
     alert("Couldn't update alert: " + error.message);
+    return;
   }
+  if (typeof alertsLoadedOnce !== "undefined" && alertsLoadedOnce) loadAlertsData();
 }

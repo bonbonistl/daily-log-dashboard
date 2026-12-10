@@ -1,0 +1,154 @@
+// GSD → Alerts: the full list of alerts (open, upcoming and done) as a table, plus a form to
+// add your own reminders for a future date. An alert with a due date stays off Today until
+// that date, then sits at the top of Today until marked done (see renderTodayAlerts in
+// today.js). Alerts Claude writes land in the same table.
+let alertsRows = [];
+let alertsLoadedOnce = false;
+let alertsEditingId = null;
+
+async function loadAlertsData() {
+  const loading = document.getElementById("alertsLoading");
+  if (!alertsLoadedOnce) loading.classList.remove("hidden");
+  const { data, error } = await sb.from("alerts").select("*");
+  if (error) {
+    loading.textContent = "Error loading alerts: " + error.message;
+    loading.classList.remove("hidden");
+    return;
+  }
+  loading.classList.add("hidden");
+  alertsRows = data || [];
+  alertsLoadedOnce = true;
+  markUpdated("alertsUpdatedAt");
+  renderAlertsTable();
+}
+
+// The date an alert "belongs" to: when it pops up, or when it was made if it has no date.
+function alertSortDate(a) {
+  return a.due_date || toLocalDateStr(new Date(a.created_at));
+}
+
+function alertStatus(a) {
+  if (a.done_at) return { key: "done", label: "Done" };
+  if (a.due_date && a.due_date > todayLocalStr()) return { key: "upcoming", label: "Upcoming" };
+  return { key: "open", label: "On Today" };
+}
+
+function renderAlertsTable() {
+  const body = document.getElementById("alertsTableBody");
+  const filter = document.getElementById("alertsStatusFilter").value;
+  const rows = alertsRows
+    .filter((a) => !filter || alertStatus(a).key === filter)
+    .sort((a, b) => alertSortDate(b).localeCompare(alertSortDate(a)) || new Date(b.created_at) - new Date(a.created_at));
+
+  const counts = { open: 0, upcoming: 0, done: 0 };
+  alertsRows.forEach((a) => counts[alertStatus(a).key]++);
+  document.getElementById("alertsCount").textContent =
+    `${counts.open} on Today · ${counts.upcoming} upcoming · ${counts.done} done`;
+
+  const cats = [...new Set(alertsRows.map((a) => a.category).filter(Boolean))].sort();
+  document.getElementById("alertCategoryList").innerHTML = cats.map((c) => `<option value="${escHtml(c)}">`).join("");
+
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="6" class="journal-empty hint">${alertsRows.length ? "No alerts match this filter." : "No alerts yet — add one above."}</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = rows.map((a) => {
+    const st = alertStatus(a);
+    const dateText = new Date(alertSortDate(a) + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    const link = a.link ? ` <a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
+    return `<tr class="alerts-row alerts-${st.key}">
+      <td class="alerts-date">${dateText}${a.due_date ? "" : `<div class="hint">added</div>`}</td>
+      <td>
+        <button type="button" class="link-btn alerts-title" data-alert-edit="${a.id}" title="Edit">${escHtml(a.title)}</button>
+        ${a.detail ? `<div class="alert-detail">${escHtml(a.detail)}</div>` : ""}
+        ${a.source === "claude" || link ? `<div class="alert-meta">${a.source === "claude" ? "from Claude" : ""}${link}</div>` : ""}
+      </td>
+      <td><span class="alerts-priority alerts-priority-${escHtml(a.priority)}">${escHtml(a.priority)}</span></td>
+      <td>${a.category ? escHtml(a.category) : ""}</td>
+      <td><span class="alerts-status alerts-status-${st.key}">${st.label}</span></td>
+      <td class="alerts-actions">
+        ${a.done_at
+          ? `<button type="button" data-alert-reopen="${a.id}">Undo</button>`
+          : `<button type="button" data-alert-finish="${a.id}">✓ Done</button>`}
+        <button type="button" class="alerts-delete" data-alert-delete="${a.id}" title="Delete">✕</button>
+      </td>
+    </tr>`;
+  }).join("");
+
+  body.querySelectorAll("[data-alert-edit]").forEach((b) => b.addEventListener("click", () => startAlertEdit(Number(b.dataset.alertEdit))));
+  body.querySelectorAll("[data-alert-finish]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertFinish), { done_at: new Date().toISOString() })));
+  body.querySelectorAll("[data-alert-reopen]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertReopen), { done_at: null })));
+  body.querySelectorAll("[data-alert-delete]").forEach((b) => b.addEventListener("click", () => deleteAlertRow(Number(b.dataset.alertDelete))));
+}
+
+async function updateAlertRow(id, patch) {
+  const { error } = await sb.from("alerts").update(patch).eq("id", id);
+  if (error) { alert("Couldn't update alert: " + error.message); return; }
+  const row = alertsRows.find((a) => a.id === id);
+  if (row) Object.assign(row, patch);
+  renderAlertsTable();
+}
+
+async function deleteAlertRow(id) {
+  const row = alertsRows.find((a) => a.id === id);
+  if (!row || !confirm(`Delete "${row.title}"? This can't be undone.`)) return;
+  const { error } = await sb.from("alerts").delete().eq("id", id);
+  if (error) { alert("Couldn't delete alert: " + error.message); return; }
+  alertsRows = alertsRows.filter((a) => a.id !== id);
+  if (alertsEditingId === id) resetAlertForm();
+  renderAlertsTable();
+}
+
+function startAlertEdit(id) {
+  const a = alertsRows.find((x) => x.id === id);
+  if (!a) return;
+  alertsEditingId = id;
+  document.getElementById("alertTitleInput").value = a.title;
+  document.getElementById("alertDueInput").value = a.due_date || "";
+  document.getElementById("alertPriorityInput").value = a.priority;
+  document.getElementById("alertCategoryInput").value = a.category || "";
+  document.getElementById("alertDetailInput").value = a.detail || "";
+  document.getElementById("alertLinkInput").value = a.link || "";
+  document.getElementById("alertsFormHeading").textContent = "Edit alert";
+  document.getElementById("alertSaveBtn").textContent = "Save changes";
+  document.getElementById("alertCancelEditBtn").classList.remove("hidden");
+  document.getElementById("alertsFormPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("alertTitleInput").focus();
+}
+
+function resetAlertForm() {
+  alertsEditingId = null;
+  document.getElementById("alertForm").reset();
+  document.getElementById("alertsFormHeading").textContent = "Add an alert";
+  document.getElementById("alertSaveBtn").textContent = "Add alert";
+  document.getElementById("alertCancelEditBtn").classList.add("hidden");
+}
+
+document.getElementById("alertForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const title = document.getElementById("alertTitleInput").value.trim();
+  if (!title) return;
+  const fields = {
+    title,
+    due_date: document.getElementById("alertDueInput").value || null,
+    priority: document.getElementById("alertPriorityInput").value,
+    category: document.getElementById("alertCategoryInput").value.trim() || null,
+    detail: document.getElementById("alertDetailInput").value.trim() || null,
+    link: document.getElementById("alertLinkInput").value.trim() || null,
+  };
+  const btn = document.getElementById("alertSaveBtn");
+  btn.disabled = true;
+  const { data, error } = alertsEditingId
+    ? await sb.from("alerts").update(fields).eq("id", alertsEditingId).select().single()
+    : await sb.from("alerts").insert({ ...fields, source: "me" }).select().single();
+  btn.disabled = false;
+  if (error) { alert("Couldn't save alert: " + error.message); return; }
+  if (alertsEditingId) alertsRows = alertsRows.map((a) => (a.id === data.id ? data : a));
+  else alertsRows.push(data);
+  resetAlertForm();
+  renderAlertsTable();
+});
+
+document.getElementById("alertCancelEditBtn").addEventListener("click", resetAlertForm);
+document.getElementById("alertsStatusFilter").addEventListener("change", renderAlertsTable);

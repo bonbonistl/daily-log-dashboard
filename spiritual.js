@@ -21,7 +21,7 @@ async function loadSpiritualData() {
   if (!spiritualLoadedOnce) {
     document.getElementById("rolLoading").classList.remove("hidden");
     document.getElementById("rolLoading").textContent = "Loading data…";
-    document.querySelectorAll("#spiritualApp .cards, #spiritualApp .panel").forEach((el) => el.classList.add("hidden"));
+    document.querySelectorAll("#gsdHabits .cards, #gsdHabits .panel").forEach((el) => el.classList.add("hidden"));
   }
 
   const cutoff = new Date();
@@ -69,7 +69,7 @@ function renderSpiritual() {
   renderPracticesList();
   renderDisruptionBreakdown();
   renderDisruptionList();
-  document.querySelectorAll("#spiritualApp .cards, #spiritualApp .panel").forEach((el) => el.classList.remove("hidden"));
+  document.querySelectorAll("#gsdHabits .cards, #gsdHabits .panel").forEach((el) => el.classList.remove("hidden"));
 }
 
 function getCheckinViewDate() {

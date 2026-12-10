@@ -1761,6 +1761,34 @@ button:hover { border-color: var(--accent); }
 .alert-done-btn, .alert-undo { flex-shrink: 0; font-size: 13px; padding: 4px 10px; }
 .alert-done .alert-title { font-weight: 400; text-decoration: line-through; color: var(--muted); }
 .today-alerts .today-toggle { margin-top: 2px; }
+
+/* GSD → Alerts subtab */
+.alert-form { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: center; margin-top: 10px; }
+.alert-form #alertTitleInput, .alert-form textarea, .alert-form #alertLinkInput { grid-column: 1 / -1; }
+.alert-form label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.alert-form input, .alert-form select, .alert-form textarea { font: inherit; font-size: 14px; padding: 6px 8px; box-sizing: border-box; }
+.alert-form #alertTitleInput { font-size: 15px; }
+.alert-form textarea { resize: vertical; }
+.alert-form-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+.alerts-table .alerts-date { white-space: nowrap; }
+.alerts-table .alerts-title { font-weight: 600; text-decoration: none; color: var(--text); text-align: left; }
+.alerts-table .alerts-title:hover { text-decoration: underline; }
+.alerts-table tr.alerts-done .alerts-title { font-weight: 400; text-decoration: line-through; color: var(--muted); }
+.alerts-table tr.alerts-done td { color: var(--muted); }
+.alerts-priority { text-transform: capitalize; font-size: 12px; }
+.alerts-priority-urgent { color: var(--danger); font-weight: 700; }
+.alerts-priority-high { color: var(--warn); font-weight: 600; }
+.alerts-priority-low { color: var(--muted); }
+.alerts-status { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+  background: color-mix(in srgb, var(--muted) 12%, transparent); }
+.alerts-status-open { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.alerts-status-upcoming { background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.alerts-actions { white-space: nowrap; text-align: right; }
+.alerts-actions button { font-size: 13px; padding: 4px 10px; }
+.alerts-delete { margin-left: 4px; }
+@media (max-width: 640px) {
+  .alert-form { grid-template-columns: 1fr; }
+}
 .today-dateline { color: var(--muted); font-size: 14px; margin-top: 4px; }
 .today-loading { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
 

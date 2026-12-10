@@ -4,7 +4,7 @@ const healthControls = document.getElementById("healthControls");
 const TOP_TABS = [
   { key: "today", btnId: "todayTabBtn", contentId: "todayApp" },
   { key: "health", btnId: "healthTabBtn", contentId: "app" },
-  { key: "spiritual", btnId: "spiritualTabBtn", contentId: "spiritualApp" },
+  { key: "gsd", btnId: "spiritualTabBtn", contentId: "spiritualApp" },
   { key: "connections", btnId: "connectionsTabBtn", contentId: "connectionsApp" },
   { key: "paper", btnId: "paperTabBtn", contentId: "paperApp" },
   { key: "home", btnId: "homeTabBtn", contentId: "homeApp" },
@@ -22,6 +22,7 @@ let listsLoaded = false;
 let currentHealthSubtab = "overview";
 let currentHomeSubtab = "frametv";
 let currentConnectionsSubtab = "businesses";
+let currentGsdSubtab = "habits";
 
 function activateTab(key) {
   TOP_TABS.forEach((t) => {
@@ -36,9 +37,12 @@ function activateTab(key) {
     homeLoaded = true;
     loadFrameTVData();
   }
-  if (key === "spiritual" && !spiritualLoaded) {
-    spiritualLoaded = true;
-    loadSpiritualData();
+  if (key === "gsd") {
+    if (!spiritualLoaded) {
+      spiritualLoaded = true;
+      loadSpiritualData();
+    }
+    if (currentGsdSubtab === "alerts") loadAlertsData();
   }
   if (key === "connections" && !connectionsLoaded) {
     connectionsLoaded = true;
@@ -101,6 +105,28 @@ CONNECTIONS_SUBTABS.forEach((t) => {
   document.getElementById(t.btnId).addEventListener("click", () => activateConnectionsSubtab(t.key));
 });
 
+// ---------- GSD sub-tabs (Habits + Alerts) ----------
+const GSD_SUBTABS = [
+  { key: "habits", btnId: "habitsSubtabBtn", contentId: "gsdHabits" },
+  { key: "alerts", btnId: "alertsSubtabBtn", contentId: "gsdAlerts" },
+];
+
+function activateGsdSubtab(key) {
+  GSD_SUBTABS.forEach((t) => {
+    document.getElementById(t.btnId).classList.toggle("active", t.key === key);
+    document.getElementById(t.contentId).classList.toggle("hidden", t.key !== key);
+  });
+  const changed = currentGsdSubtab !== key;
+  currentGsdSubtab = key;
+  // Re-fetch on each visit — alerts also change from Today and from Claude.
+  if (key === "alerts" && changed) loadAlertsData();
+  updateUrlHash();
+}
+
+GSD_SUBTABS.forEach((t) => {
+  document.getElementById(t.btnId).addEventListener("click", () => activateGsdSubtab(t.key));
+});
+
 // ---------- home sub-tabs ----------
 const HOME_SUBTABS = [
   { key: "frametv", btnId: "frametvSubtabBtn", contentId: "homeFrameTV" },
@@ -141,6 +167,7 @@ function updateUrlHash() {
   const sub =
     activeTop.key === "health" ? currentHealthSubtab :
     activeTop.key === "home" ? currentHomeSubtab :
+    activeTop.key === "gsd" ? currentGsdSubtab :
     activeTop.key === "connections" ? (currentConnectionsSubtab === "crm" && typeof crmView !== "undefined" && crmView === "christmas" ? "crm/christmas" : currentConnectionsSubtab) :
     activeTop.key === "lists" ? (typeof listsSelectedId !== "undefined" && listsSelectedId ? String(listsSelectedId) : null) :
     null;
@@ -156,7 +183,9 @@ function updateUrlHash() {
 function applyRouteFromHash() {
   if (!window.isAuthed) return;
 
-  const [topKey, subKey, viewKey] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  let [topKey, subKey, viewKey] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  // Old links: the GSD tab used to be "Habits" at #spiritual.
+  if (topKey === "spiritual") { topKey = "gsd"; subKey = "habits"; }
 
   const validTop = TOP_TABS.some((t) => t.key === topKey) ? topKey : "today";
   activateTab(validTop);
@@ -167,6 +196,8 @@ function applyRouteFromHash() {
   } else if (validTop === "home") {
     const validSub = HOME_SUBTABS.some((t) => t.key === subKey) ? subKey : "frametv";
     activateHomeSubtab(validSub);
+  } else if (validTop === "gsd") {
+    activateGsdSubtab(GSD_SUBTABS.some((t) => t.key === subKey) ? subKey : "habits");
   } else if (validTop === "connections") {
     const validSub = CONNECTIONS_SUBTABS.some((t) => t.key === subKey) ? subKey : "businesses";
     activateConnectionsSubtab(validSub);

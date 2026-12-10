@@ -32,7 +32,7 @@
     <div class="tabs">
       <button class="tab-btn active" id="todayTabBtn" data-tab="today">Today</button>
       <button class="tab-btn" id="healthTabBtn" data-tab="health">Health</button>
-      <button class="tab-btn" id="spiritualTabBtn" data-tab="spiritual">Habits</button>
+      <button class="tab-btn" id="spiritualTabBtn" data-tab="gsd">GSD</button>
       <button class="tab-btn" id="connectionsTabBtn" data-tab="connections">Connections</button>
       <button class="tab-btn" id="paperTabBtn" data-tab="paper">Paper</button>
       <button class="tab-btn" id="homeTabBtn" data-tab="home">House</button>
@@ -562,6 +562,12 @@
   </main>
 
   <main id="spiritualApp" class="tab-content hidden">
+    <div class="subtabs">
+      <button class="subtab-btn active" id="habitsSubtabBtn">Habits</button>
+      <button class="subtab-btn" id="alertsSubtabBtn">Alerts</button>
+    </div>
+
+    <div id="gsdHabits" class="subtab-content">
     <div id="rolLoading">Loading data…</div>
 
     <section class="panel hidden" id="checkinPanel">
@@ -596,6 +602,65 @@
       <div id="disruptionBreakdown" class="rol-breakdown"></div>
       <div id="disruptionList" class="fast-list disruption-list"></div>
     </section>
+    </div>
+
+    <div id="gsdAlerts" class="subtab-content hidden">
+      <section class="panel" id="alertsFormPanel">
+        <div class="panel-heading-row">
+          <h2 id="alertsFormHeading">Add an alert</h2>
+          <span id="alertsUpdatedAt" class="updated-at"></span>
+        </div>
+        <p class="hint drawer-hint">Something to remember later. It pops up at the top of Today on its date (leave the date blank to show it now) and stays until you mark it done.</p>
+        <form id="alertForm" class="alert-form">
+          <input type="text" id="alertTitleInput" placeholder="What do you want to remember?" required maxlength="200">
+          <label>Pops up on <input type="date" id="alertDueInput"></label>
+          <label>Priority
+            <select id="alertPriorityInput">
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="normal" selected>Normal</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          <input type="text" id="alertCategoryInput" placeholder="Category (optional)" list="alertCategoryList" maxlength="60">
+          <datalist id="alertCategoryList"></datalist>
+          <textarea id="alertDetailInput" rows="2" placeholder="Details (optional)"></textarea>
+          <input type="text" id="alertLinkInput" placeholder="Link (optional)" maxlength="500">
+          <div class="alert-form-actions">
+            <button type="submit" id="alertSaveBtn">Add alert</button>
+            <button type="button" id="alertCancelEditBtn" class="hidden">Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" id="alertsTablePanel">
+        <div class="panel-heading-row">
+          <h2>All alerts <span id="alertsCount" class="hint"></span></h2>
+          <div class="panel-heading-actions">
+            <select id="alertsStatusFilter">
+              <option value="">All</option>
+              <option value="open">Showing now</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+        </div>
+        <div id="alertsLoading">Loading alerts…</div>
+        <table class="data-table alerts-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Alert</th>
+              <th>Priority</th>
+              <th>Category</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="alertsTableBody"></tbody>
+        </table>
+      </section>
+    </div>
   </main>
 
   <main id="insightsApp" class="tab-content hidden">
@@ -1237,6 +1302,7 @@
   <script src="settings.js"></script>
   <script src="family.js"></script>
   <script src="today.js"></script>
+  <script src="alerts.js"></script>
   <script src="tabs.js"></script>
   <script src="auth.js"></script>
 </body>
