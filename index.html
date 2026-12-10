@@ -635,13 +635,16 @@
 
       <section class="panel" id="alertsTablePanel">
         <div class="panel-heading-row">
-          <h2>All alerts <span id="alertsCount" class="hint"></span></h2>
+          <h2 id="alertsTableHeading">Alerts <span id="alertsCount" class="hint"></span></h2>
           <div class="panel-heading-actions">
+            <div class="crm-view-toggle" role="group" aria-label="Alerts view">
+              <button type="button" class="crm-view-btn on" data-alerts-view="active">Active</button>
+              <button type="button" class="crm-view-btn" data-alerts-view="archive">🗄 Archive <span id="alertsArchiveCount"></span></button>
+            </div>
             <select id="alertsStatusFilter">
-              <option value="">All</option>
-              <option value="open">Showing now</option>
+              <option value="">All active</option>
+              <option value="open">On Today</option>
               <option value="upcoming">Upcoming</option>
-              <option value="done">Done</option>
             </select>
           </div>
         </div>

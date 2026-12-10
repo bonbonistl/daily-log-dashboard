@@ -5,6 +5,8 @@
 let alertsRows = [];
 let alertsLoadedOnce = false;
 let alertsEditingId = null;
+// "active" = on Today or upcoming; "archive" = done (marked done alerts move here).
+let alertsView = "active";
 
 async function loadAlertsData() {
   const loading = document.getElementById("alertsLoading");
@@ -35,21 +37,32 @@ function alertStatus(a) {
 
 function renderAlertsTable() {
   const body = document.getElementById("alertsTableBody");
-  const filter = document.getElementById("alertsStatusFilter").value;
+  const filterEl = document.getElementById("alertsStatusFilter");
+  const filter = filterEl.value;
+  const archive = alertsView === "archive";
+  filterEl.classList.toggle("hidden", archive);
+  document.querySelectorAll("[data-alerts-view]").forEach((b) => b.classList.toggle("on", b.dataset.alertsView === alertsView));
   const rows = alertsRows
-    .filter((a) => !filter || alertStatus(a).key === filter)
-    .sort((a, b) => alertSortDate(b).localeCompare(alertSortDate(a)) || new Date(b.created_at) - new Date(a.created_at));
+    .filter((a) => (archive ? !!a.done_at : !a.done_at && (!filter || alertStatus(a).key === filter)))
+    .sort((a, b) => archive
+      ? new Date(b.done_at) - new Date(a.done_at)   // archive: most recently finished first
+      : alertSortDate(b).localeCompare(alertSortDate(a)) || new Date(b.created_at) - new Date(a.created_at));
 
   const counts = { open: 0, upcoming: 0, done: 0 };
   alertsRows.forEach((a) => counts[alertStatus(a).key]++);
-  document.getElementById("alertsCount").textContent =
-    `${counts.open} on Today · ${counts.upcoming} upcoming · ${counts.done} done`;
+  document.getElementById("alertsTableHeading").firstChild.textContent = archive ? "Archive " : "Alerts ";
+  document.getElementById("alertsCount").textContent = archive
+    ? `${counts.done} done`
+    : `${counts.open} on Today · ${counts.upcoming} upcoming`;
+  document.getElementById("alertsArchiveCount").textContent = counts.done ? `(${counts.done})` : "";
 
   const cats = [...new Set(alertsRows.map((a) => a.category).filter(Boolean))].sort();
   document.getElementById("alertCategoryList").innerHTML = cats.map((c) => `<option value="${escHtml(c)}">`).join("");
 
   if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="6" class="journal-empty hint">${alertsRows.length ? "No alerts match this filter." : "No alerts yet — add one above."}</td></tr>`;
+    const msg = archive ? "Nothing archived yet — alerts you mark done land here."
+      : filter ? "No alerts match this filter." : "No active alerts — add one above.";
+    body.innerHTML = `<tr><td colspan="6" class="journal-empty hint">${msg}</td></tr>`;
     return;
   }
 
@@ -58,7 +71,7 @@ function renderAlertsTable() {
     const dateText = new Date(alertSortDate(a) + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" });
     const link = a.link ? ` <a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
     return `<tr class="alerts-row alerts-${st.key}">
-      <td class="alerts-date">${dateText}${a.due_date ? "" : `<div class="hint">added</div>`}</td>
+      <td class="alerts-date">${dateText}${a.due_date ? "" : `<div class="hint">added</div>`}${a.done_at ? `<div class="hint">done ${new Date(a.done_at).toLocaleDateString([], { month: "short", day: "numeric" })}</div>` : ""}</td>
       <td>
         <button type="button" class="link-btn alerts-title" data-alert-edit="${a.id}" title="Edit">${escHtml(a.title)}</button>
         ${a.detail ? `<div class="alert-detail">${escHtml(a.detail)}</div>` : ""}
@@ -69,7 +82,7 @@ function renderAlertsTable() {
       <td><span class="alerts-status alerts-status-${st.key}">${st.label}</span></td>
       <td class="alerts-actions">
         ${a.done_at
-          ? `<button type="button" data-alert-reopen="${a.id}">Undo</button>`
+          ? `<button type="button" data-alert-reopen="${a.id}" title="Move back to active">Restore</button>`
           : `<button type="button" data-alert-finish="${a.id}">✓ Done</button>`}
         <button type="button" class="alerts-delete" data-alert-delete="${a.id}" title="Delete">✕</button>
       </td>
@@ -152,3 +165,7 @@ document.getElementById("alertForm").addEventListener("submit", async (e) => {
 
 document.getElementById("alertCancelEditBtn").addEventListener("click", resetAlertForm);
 document.getElementById("alertsStatusFilter").addEventListener("change", renderAlertsTable);
+document.querySelectorAll("[data-alerts-view]").forEach((b) => b.addEventListener("click", () => {
+  alertsView = b.dataset.alertsView;
+  renderAlertsTable();
+}));
