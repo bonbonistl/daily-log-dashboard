@@ -105,8 +105,8 @@ async function loadTodayData() {
     checkins: checkinsRes.data,
     mealPlan: mealPlanRes.data,
     mealAway: new Set((mealAwayRes.data || []).map((a) => a.away_date)),
-    // Future-dated alerts are reminders for later — they pop up here on their due date.
-    alerts: (alertsRes.data || []).filter((a) => a.done_at || !a.due_date || a.due_date <= todayStr),
+    // Today shows only alerts due today; everything else lives in GSD → Alerts.
+    alerts: (alertsRes.data || []).filter((a) => a.due_date === todayStr),
   };
   todayLoadedOnce = true;
   statusEl.classList.add("hidden");
@@ -1454,11 +1454,12 @@ function renderTodayCheckinPatterns() {
 
 // ---------- alerts ----------
 // Rows in `alerts` are written by Claude (or anything else) when it finds something that
-// needs doing. They stay at the top of Today until marked done; recently done ones sit
+// needs doing. Today shows only the ones due today (collapsible); recently done ones sit
 // behind a toggle so a mis-tap can be undone.
 const ALERT_PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
 const ALERT_PRIORITY_TONE = { urgent: "urgent", high: "warn", normal: "info", low: "low" };
 let todayShowDoneAlerts = false;
+let todayAlertsCollapsed = localStorage.getItem("today:alertsCollapsed") === "1";
 
 function alertAgo(ts) {
   const mins = Math.round((Date.now() - new Date(ts)) / 60000);
@@ -1515,13 +1516,21 @@ function renderTodayAlerts() {
   if (!open.length && !done.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
   el.classList.remove("hidden");
   el.innerHTML = `
-    <div class="today-headlines-title">Alerts ${open.length ? `<span class="today-count">${open.length} open</span>` : ""}</div>
+    <button type="button" class="today-headlines-title today-alerts-head" id="todayAlertsCollapse" aria-expanded="${!todayAlertsCollapsed}">
+      <span class="today-alerts-caret">${todayAlertsCollapsed ? "▸" : "▾"}</span> Due today ${open.length ? `<span class="today-count">${open.length} open</span>` : ""}
+    </button>
+    ${todayAlertsCollapsed ? "" : `
     ${open.length ? `<div class="alert-list">${open.map(alertItemHtml).join("")}</div>`
       : `<div class="today-allclear">✓ All alerts handled.</div>`}
     ${done.length ? `
       <button type="button" class="today-toggle" id="todayAlertsDoneToggle">${todayShowDoneAlerts ? "Hide" : "Show"} recently done (${done.length})</button>
-      ${todayShowDoneAlerts ? `<div class="alert-list">${done.map(alertItemHtml).join("")}</div>` : ""}` : ""}
+      ${todayShowDoneAlerts ? `<div class="alert-list">${done.map(alertItemHtml).join("")}</div>` : ""}` : ""}`}
   `;
+  document.getElementById("todayAlertsCollapse").addEventListener("click", () => {
+    todayAlertsCollapsed = !todayAlertsCollapsed;
+    localStorage.setItem("today:alertsCollapsed", todayAlertsCollapsed ? "1" : "0");
+    renderTodayAlerts();
+  });
   el.querySelectorAll("[data-alert-done]").forEach((btn) =>
     btn.addEventListener("click", () => setAlertDone(Number(btn.dataset.alertDone), true)));
   el.querySelectorAll("[data-alert-undo]").forEach((btn) =>

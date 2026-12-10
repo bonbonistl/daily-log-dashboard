@@ -1761,6 +1761,12 @@ button:hover { border-color: var(--accent); }
 .alert-done-btn, .alert-undo { flex-shrink: 0; font-size: 13px; padding: 4px 10px; }
 .alert-done .alert-title { font-weight: 400; text-decoration: line-through; color: var(--muted); }
 .today-alerts .today-toggle { margin-top: 2px; }
+.today-alerts-head {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  background: none; border: none; padding: 0; cursor: pointer; text-align: left; font-family: inherit;
+}
+.today-alerts-head[aria-expanded="false"] { margin-bottom: 0; }
+.today-alerts-caret { font-size: 11px; width: 10px; }
 
 /* GSD → Alerts subtab */
 .alert-form { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: center; margin-top: 10px; }
