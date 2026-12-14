@@ -251,12 +251,28 @@ function listItemHtml(i, type) {
       ${meta ? `<div class="lists-item-meta">${meta}</div>` : ""}
       ${rating}
       ${i.notes ? `<div class="lists-item-notes">${escList(i.notes)}</div>` : ""}
+      ${listItemDatesHtml(i, type)}
     </div>
     <div class="lists-item-actions">
       <button type="button" class="lists-item-edit" aria-label="Edit">Edit</button>
       <button type="button" class="lists-item-delete" aria-label="Delete">✕</button>
     </div>
   </li>`;
+}
+
+function listsShortDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const opts = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+  return d.toLocaleDateString([], opts);
+}
+
+function listItemDatesHtml(i, type) {
+  const parts = [];
+  if (i.created_at) parts.push(`Added ${listsShortDate(i.created_at)}`);
+  if (i.done && i.done_at) parts.push(`${type.done === "Been" ? "Visited" : type.done} ${listsShortDate(i.done_at)}`);
+  return parts.length ? `<div class="lists-item-dates">${parts.join(" · ")}</div>` : "";
 }
 
 function listItemEditHtml(i, type) {
