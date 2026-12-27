@@ -1717,33 +1717,29 @@ button:hover { border-color: var(--accent); }
 }
 .today-headlines-title .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .today-headlines .today-allclear { margin-bottom: 0; }
-.today-headlines-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 8px;
-}
+.today-headlines-list { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Heads up items are quiet pills (information); alert cards keep the coloured bar (to-dos). */
 .headline {
-  display: flex;
+  display: inline-flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
   text-align: left;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text);
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: none;
-  border-left: 3px solid var(--muted);
-  background: color-mix(in srgb, var(--muted) 8%, transparent);
+  padding: 5px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--panel-border);
+  background: none;
   cursor: pointer;
 }
 .headline:disabled { cursor: default; opacity: 1; }
-.headline:not(:disabled):hover { filter: brightness(0.97); }
+.headline:not(:disabled):hover { border-color: var(--accent); }
 .headline-icon { flex-shrink: 0; }
-.headline-urgent { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); font-weight: 600; }
-.headline-warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
-.headline-info { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.headline-good { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.headline-urgent, .headline-warn { font-weight: 600; }
+.alert-item.headline-urgent { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.alert-item.headline-warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); font-weight: 400; }
+.alert-item.headline-info { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .alert-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .alert-item {
   display: flex; align-items: flex-start; gap: 10px;

@@ -400,10 +400,12 @@ function renderTodayGreeting(now) {
 }
 
 // ---------- headlines ----------
-// A short "heads up" list at the top: the few things across every panel that are
-// time-sensitive or easy to let slip. Each rule is cheap and only uses data Today
-// already has, so it re-renders whenever the dashboard, calendar or weather updates.
-// Prayer requests are private, so their headline never names anyone.
+// "Heads up" is awareness only: facts about today (schedule, dinner, birthdays, weather…)
+// with nothing to check off. Anything Justin has to DO belongs in Alerts (the `alerts`
+// table) or in its own panel below — don't add nags like "follow up" or "not logged yet"
+// here, that's what made the two feel like the same thing.
+// Only uses data Today already has, so it re-renders whenever the dashboard, calendar or
+// weather updates. Prayer requests are private, so their headline never names anyone.
 const HEADLINE_TONE_RANK = { urgent: 0, warn: 1, info: 2, good: 3 };
 const HEADLINE_MAX = 6;
 
@@ -415,15 +417,13 @@ function todayHeadlines(now) {
 
   // Calendar: what's happening now / next, and anything all-day.
   if (todayCalendar?.events && calendarSettings().length) {
-    // Dinner is planned as a "Dinner: …" event — surface what it is (or that it's missing)
+    // Dinner is planned as a "Dinner: …" event — surface what it is
     // and keep it out of the generic now/next/all-day headlines below.
     const isDinner = (e) => /^\s*dinner\s*:/i.test(e.title);
     const dinner = todayCalendar.events.find(isDinner);
     if (dinner) {
       const what = dinner.title.replace(/^\s*dinner\s*:\s*/i, "") || "planned";
       add("info", "🍽️", `Dinner: ${what}${dinner.allDay ? "" : ` at ${fmtTime(dinner.start)}`}`, "todayCalendarPanel");
-    } else if (now.getHours() < 20 && !todayData?.mealAway?.has(todayStr)) {
-      add(now.getHours() >= 14 ? "warn" : "info", "🍽️", "No dinner on the calendar yet", "todayCalendarPanel");
     }
     const events = todayCalendar.events.filter((e) => !isDinner(e) && !isCalendarEventDone(e));
     const timed = events.filter((e) => !e.allDay);
@@ -443,49 +443,24 @@ function todayHeadlines(now) {
       .forEach((e) => add("info", "📌", `All day: ${e.title}`, "todayCalendarPanel"));
   }
 
-  // Birthdays: today and missed ones (uncelebrated), plus tomorrow so there's time to plan.
+  // Birthdays: today and tomorrow (missed ones stay in the Birthdays panel).
   todayData.people.forEach((p) => {
     const info = nextBirthdayInfo(p, now);
     if (!info || p.birthday_celebrated_year === info.year) return;
     if (info.diff === 0) add("urgent", "🎂", `${p.name}'s birthday is today`, "todayBirthdaysPanel");
-    else if (info.diff < 0) add("warn", "🎂", `${p.name}'s birthday was ${-info.diff === 1 ? "yesterday" : `${-info.diff} days ago`} — not celebrated yet`, "todayBirthdaysPanel");
     else if (info.diff === 1) add("info", "🎁", `${p.name}'s birthday is tomorrow`, "todayBirthdaysPanel");
   });
 
-  // Jobs: offers and interviews first, then applications that have gone quiet.
-  const bizName = (id) => todayData.businesses.find((b) => b.id === id)?.name || "a company";
-  const active = todayData.openings.filter((o) => !INACTIVE_JOB_STATUSES.includes(o.status));
-  active.filter((o) => o.status === "offered")
-    .forEach((o) => add("urgent", "💼", `Offer from ${bizName(o.business_id)} is waiting on a decision`, "todayJobsPanel"));
-  active.filter((o) => o.status === "interviewing")
-    .forEach((o) => add("warn", "🎤", `Interviewing at ${bizName(o.business_id)} — prep or follow up`, "todayJobsPanel"));
-  const stale = active.filter((o) => ["applied", "heard_back"].includes(o.status) &&
-    (now - new Date(o.status_changed_at || o.created_at)) / 86400000 >= JOB_STALE_DAYS);
-  if (stale.length) add("warn", "⏳", `${stale.length} application${stale.length === 1 ? " has" : "s have"} gone quiet ${JOB_STALE_DAYS}+ days — follow up`, "todayJobsPanel");
-
-  // Habits: anything left over from earlier slots, or a win when everything's done.
+  // Habits: a win when everything's done.
   const due = todayData.practices.flatMap((p) => TIMES_OF_DAY
     .filter((t) => p[TIME_KEY[t]] && practiceAppliesOnDate(p, todayStr))
     .map((t) => ({ t, row: todayData.habitLog.find((r) => r.time_of_day === t && r.practice === p.name) })))
     .filter((it) => !(it.row && it.row.skipped));
-  const curIdx = TIMES_OF_DAY.indexOf(currentHabitSlot(now));
-  const earlierOpen = due.filter((it) => !it.row && TIMES_OF_DAY.indexOf(it.t) < curIdx).length;
-  if (earlierOpen) add("warn", "✅", `${earlierOpen} habit${earlierOpen === 1 ? "" : "s"} still open from earlier today`, "todayHabitsPanel");
-  else if (due.length && due.every((it) => it.row)) add("good", "🌟", "Every habit done today", "todayHabitsPanel");
+  if (due.length && due.every((it) => it.row)) add("good", "🌟", "Every habit done today", "todayHabitsPanel");
 
   // Prayer: count only — names and requests stay behind the panel's toggle.
   const prayToday = todayData.prayers.filter((r) => r.pray_on === todayStr).length;
   if (prayToday) add("info", "🙏", `${prayToday} prayer request${prayToday === 1 ? "" : "s"} for today`, "todayPrayersPanel");
-
-  // Health: only nudge late enough in the day that "not yet" means something.
-  const todayRows = todayData.logRows.filter((r) => r.log_date === todayStr);
-  if (now.getHours() >= 16 && !todayRows.some((r) => r.category === "Exercise")) {
-    add("info", "🏃", "No exercise logged yet today", "todayHealthPanel");
-  }
-  const planLeft = todayData.planRows.filter((p) => !p.logged_daily_log_id && p.time_of_day);
-  const slotPassed = (slot) => ({ Morning: 11, Midday: 15, Afternoon: 18, Evening: 21 }[slot] ?? 24) <= now.getHours();
-  const missedMeals = planLeft.filter((p) => slotPassed(p.time_of_day)).length;
-  if (missedMeals) add("info", "🍽️", `${missedMeals} planned food item${missedMeals === 1 ? "" : "s"} not checked off yet`, "todayHealthPanel");
 
   // Weather: only when it changes plans.
   const d = todayWeather?.data?.daily;
@@ -508,13 +483,13 @@ function renderTodayHeadlines() {
   const all = todayHeadlines(new Date());
   if (!all.length) {
     el.classList.remove("hidden");
-    el.innerHTML = `<div class="today-headlines-title">Heads up</div><div class="today-allclear">Nothing pressing — you're all caught up.</div>`;
+    el.innerHTML = `<div class="today-headlines-title">Heads up</div><div class="today-allclear">Nothing special going on today.</div>`;
     return;
   }
   const shown = all.slice(0, HEADLINE_MAX);
   el.classList.remove("hidden");
   el.innerHTML = `
-    <div class="today-headlines-title">Heads up${all.length > shown.length ? ` <span class="hint">top ${shown.length} of ${all.length}</span>` : ""}</div>
+    <div class="today-headlines-title">Heads up <span class="hint">what's going on today${all.length > shown.length ? ` · top ${shown.length} of ${all.length}` : ""}</span></div>
     <div class="today-headlines-list">
       ${shown.map((h) => `
         <button type="button" class="headline headline-${h.tone}" ${h.target ? `data-target="${h.target}"` : "disabled"}>
@@ -828,17 +803,20 @@ function renderTodayMeals(todayStr) {
   const plan = todayData.mealPlan || [];
   const el = document.getElementById("todayMeals");
   const away = todayData.mealAway || new Set();
-  const isLunch = (p) => p.meal_slot === "lunch";
-  const lunchToday = plan.filter((p) => p.plan_date === todayStr && isLunch(p));
-  const tonight = plan.filter((p) => p.plan_date === todayStr && !isLunch(p));
-  const later = plan.filter((p) => p.plan_date > todayStr);
+  const slotTag = (p) => mealsSlot(p) === "dinner" ? "" : `<span class="today-item-tag">${mealsSlot(p)}</span>`;
+  const todayIn = (slot) => plan.filter((p) => p.plan_date === todayStr && mealsSlot(p) === slot);
+  const breakfastToday = todayIn("breakfast");
+  const lunchToday = todayIn("lunch");
+  const tonight = todayIn("dinner");
+  const later = plan.filter((p) => p.plan_date > todayStr)
+    .sort((a, b) => a.plan_date.localeCompare(b.plan_date) || mealsSlotRank(a) - mealsSlotRank(b) || a.id - b.id);
   const needShop = plan.filter((p) => !p.cooked_at && !p.eating_out && p.shop_status === "need");
 
   document.getElementById("todayMealsCount").textContent = plan.length ? `${plan.length} planned` : "";
 
   const mealRow = (p, canCook) => {
     if (p.eating_out) {
-      const tag = canCook ? "" : (isLunch(p) ? `<span class="today-item-tag">lunch</span>` : "");
+      const tag = canCook ? "" : slotTag(p);
       return `
       <div class="today-meal-later-row">
         <span class="today-meal-main">🍴 Eating out${p.eat_out_place ? ` — ${escHtml(p.eat_out_place)}` : ""}</span>
@@ -867,7 +845,7 @@ function renderTodayMeals(todayStr) {
     return `
       <div class="today-meal-later-row">
         <span class="today-meal-main">${title}${missing}</span>
-        ${shop || (isLunch(p) ? `<span class="today-item-tag">lunch</span>` : "")}
+        ${slotTag(p)}${shop}
       </div>`;
   };
 
@@ -887,12 +865,14 @@ function renderTodayMeals(todayStr) {
 
   el.innerHTML = `
     ${shopLine}
+    ${breakfastToday.length ? `<div class="today-subhead">Breakfast</div>
+      <div class="rol-checklist">${breakfastToday.map((p) => mealRow(p, true)).join("")}</div>` : ""}
     ${lunchToday.length ? `<div class="today-subhead">Lunch</div>
       <div class="rol-checklist">${lunchToday.map((p) => mealRow(p, true)).join("")}</div>` : ""}
     <div class="today-subhead">Tonight</div>
     ${tonight.length
       ? `<div class="rol-checklist">${tonight.map((p) => mealRow(p, true)).join("")}</div>`
-      : `<div class="journal-empty">${away.has(todayStr) ? "✈️ Traveling — nothing to plan." : lunchToday.length ? "No dinner planned." : "Nothing planned for today."}</div>`}
+      : `<div class="journal-empty">${away.has(todayStr) ? "✈️ Traveling — nothing to plan." : breakfastToday.length || lunchToday.length ? "No dinner planned." : "Nothing planned for today."}</div>`}
     ${[...byDay.entries()].map(([d, meals]) => `
       <div class="today-meal-day">
         <div class="today-meal-day-label">${escHtml(dayLabel(d))}</div>
@@ -1517,7 +1497,7 @@ function renderTodayAlerts() {
   el.classList.remove("hidden");
   el.innerHTML = `
     <button type="button" class="today-headlines-title today-alerts-head" id="todayAlertsCollapse" aria-expanded="${!todayAlertsCollapsed}">
-      <span class="today-alerts-caret">${todayAlertsCollapsed ? "▸" : "▾"}</span> Due today${open.some((a) => a.due_date < todayLocalStr()) ? " & overdue" : ""} ${open.length ? `<span class="today-count">${open.length} open</span>` : ""}
+      <span class="today-alerts-caret">${todayAlertsCollapsed ? "▸" : "▾"}</span> Alerts <span class="hint">to do today${open.some((a) => a.due_date < todayLocalStr()) ? " & overdue" : ""}</span> ${open.length ? `<span class="today-count">${open.length} open</span>` : ""}
     </button>
     ${todayAlertsCollapsed ? "" : `
     ${open.length ? `<div class="alert-list">${open.map(alertItemHtml).join("")}</div>`

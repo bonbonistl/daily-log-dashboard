@@ -8,16 +8,18 @@ let alertsEditingId = null;
 // "active" = on Today or upcoming; "archive" = done (marked done alerts move here).
 let alertsView = "active";
 
-// Column sorting, kept separately per view for this visit only — every page load starts
-// most recent first (user's choice). In the archive the Status column is "Done on", so
+// Column sorting, kept separately per view and reset every time the tab is opened, so it
+// always starts most recently added first (user's choice; sorting by pop-up date put
+// reminders from years out on top). In the archive the Status column is "Done on", so
 // its sort is by when it was finished.
-const ALERTS_SORT_DEFAULTS = { active: { key: "date", dir: -1 }, archive: { key: "status", dir: -1 } };
+const ALERTS_SORT_DEFAULTS = { active: { key: "added", dir: -1 }, archive: { key: "status", dir: -1 } };
 const ALERT_STATUS_RANK = { open: 0, upcoming: 1, done: 2 };
 let alertsSort = { ...ALERTS_SORT_DEFAULTS };
 
 function alertSortValue(a, key, archive) {
   switch (key) {
-    case "date": return alertSortDate(a);
+    case "date": return a.due_date;
+    case "added": return a.created_at;
     case "title": return a.title.toLowerCase();
     case "priority": return ALERT_PRIORITY_RANK[a.priority] ?? 2;
     case "category": return a.category ? a.category.toLowerCase() : null;
@@ -30,7 +32,14 @@ function compareAlerts(a, b, archive) {
   // Priority reads "highest first" when descending, so flip its rank (urgent = 0).
   const d = key === "priority" ? -dir : dir;
   return compareNullsLast(alertSortValue(a, key, archive), alertSortValue(b, key, archive), d) ||
-    alertSortDate(b).localeCompare(alertSortDate(a)) || new Date(b.created_at) - new Date(a.created_at);
+    new Date(b.created_at) - new Date(a.created_at);
+}
+
+// Opening the tab (tabs.js): back to the default sort, then fresh data.
+function openAlertsTab() {
+  alertsSort = { ...ALERTS_SORT_DEFAULTS };
+  if (alertsLoadedOnce) renderAlertsTable();
+  loadAlertsData();
 }
 
 async function loadAlertsData() {
@@ -47,11 +56,6 @@ async function loadAlertsData() {
   alertsLoadedOnce = true;
   markUpdated("alertsUpdatedAt");
   renderAlertsTable();
-}
-
-// The date an alert "belongs" to: when it pops up, or when it was made if it has no date.
-function alertSortDate(a) {
-  return a.due_date || toLocalDateStr(new Date(a.created_at));
 }
 
 function alertStatus(a) {
@@ -92,16 +96,18 @@ function renderAlertsTable() {
   if (!rows.length) {
     const msg = archive ? "Nothing archived yet — alerts you mark done land here."
       : filter ? "No alerts match this filter." : "No active alerts — add one above.";
-    body.innerHTML = `<tr><td colspan="6" class="journal-empty hint">${msg}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" class="journal-empty hint">${msg}</td></tr>`;
     return;
   }
 
   body.innerHTML = rows.map((a) => {
     const st = alertStatus(a);
-    const dateText = new Date(alertSortDate(a) + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    const dateText = a.due_date
+      ? new Date(a.due_date + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" })
+      : `<span class="hint">No date</span>`;
     const link = a.link ? ` <a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
     return `<tr class="alerts-row alerts-${st.key}">
-      <td class="alerts-date">${dateText}${a.due_date ? "" : `<div class="hint">added</div>`}</td>
+      <td class="alerts-date">${dateText}</td>
       <td>
         <button type="button" class="link-btn alerts-title" data-alert-edit="${a.id}" title="Edit">${escHtml(a.title)}</button>
         ${a.detail ? `<div class="alert-detail">${escHtml(a.detail)}</div>` : ""}
@@ -109,6 +115,7 @@ function renderAlertsTable() {
       </td>
       <td><span class="alerts-priority alerts-priority-${escHtml(a.priority)}">${escHtml(a.priority)}</span></td>
       <td>${a.category ? escHtml(a.category) : ""}</td>
+      <td class="alerts-date">${new Date(a.created_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</td>
       <td>${a.done_at
         ? new Date(a.done_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })
         : `<span class="alerts-status alerts-status-${st.key}">${st.label}</span>`}</td>

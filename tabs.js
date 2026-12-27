@@ -42,7 +42,7 @@ function activateTab(key) {
       spiritualLoaded = true;
       loadSpiritualData();
     }
-    if (currentGsdSubtab === "alerts") loadAlertsData();
+    if (currentGsdSubtab === "alerts") openAlertsTab();
   }
   if (key === "connections" && !connectionsLoaded) {
     connectionsLoaded = true;
@@ -119,7 +119,7 @@ function activateGsdSubtab(key) {
   const changed = currentGsdSubtab !== key;
   currentGsdSubtab = key;
   // Re-fetch on each visit — alerts also change from Today and from Claude.
-  if (key === "alerts" && changed) loadAlertsData();
+  if (key === "alerts" && changed) openAlertsTab();
   updateUrlHash();
 }
 

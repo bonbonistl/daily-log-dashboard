@@ -276,13 +276,12 @@ function renderMealsWeek() {
           ${remove}
         </div>`;
     };
-    // Lunch first, then dinner; a heading over each once the day has any lunch.
-    const lunch = items.filter((p) => mealsSlot(p) === "lunch");
-    const dinner = items.filter((p) => mealsSlot(p) === "dinner");
-    const itemsHtml = lunch.length
-      ? `<div class="meals-slot-head">Lunch</div>${lunch.map(itemHtml).join("")}`
-        + `<div class="meals-slot-head">Dinner</div>${dinner.map(itemHtml).join("") || `<div class="journal-empty">No dinner planned.</div>`}`
-      : dinner.map(itemHtml).join("");
+    // Breakfast, lunch, dinner; headings once the day has anything besides dinner.
+    const bySlot = MEAL_SLOTS.map((s) => ({ ...s, items: items.filter((p) => mealsSlot(p) === s.key) }));
+    const itemsHtml = items.some((p) => mealsSlot(p) !== "dinner")
+      ? bySlot.filter((s) => s.items.length || s.key === "dinner").map((s) =>
+          `<div class="meals-slot-head">${s.label}</div>${s.items.map(itemHtml).join("") || `<div class="journal-empty">No dinner planned.</div>`}`).join("")
+      : items.map(itemHtml).join("");
     // A "Dinner: …" on the calendar that doesn't match anything planned here.
     const extra = (dayDinners || []).filter((d) => !matched.has(d));
     const away = mealsAwayOn(ds);
@@ -295,7 +294,7 @@ function renderMealsWeek() {
           <h3>${escapeHtml(mealsFmtDate(ds))}</h3>
           <div class="meals-day-actions">
             ${away ? "" : `<button class="meals-day-add" data-date="${ds}" title="Add a meal to this day">+ Add</button>
-            <button class="meals-day-eat-out" data-date="${ds}" title="Eating out for dinner this day (switch it to lunch on the card)">🍴 Eat out</button>`}
+            <button class="meals-day-eat-out" data-date="${ds}" title="Eating out for dinner this day (switch it to breakfast or lunch on the card)">🍴 Eat out</button>`}
             <button class="meals-day-away ${away ? "on" : ""}" data-date="${ds}" aria-pressed="${away ? "true" : "false"}"
               title="${away ? "Not traveling after all — plan this day again" : "Traveling this day — nothing to plan"}">✈️ Away</button>
           </div>
@@ -602,15 +601,23 @@ async function saveMealMissing(planId, input) {
   renderMealsShopSummary();
 }
 
-// ---------- lunch / dinner, eating out ----------
+// ---------- breakfast / lunch / dinner, eating out ----------
+const MEAL_SLOTS = [
+  { key: "breakfast", label: "Breakfast" }, { key: "lunch", label: "Lunch" }, { key: "dinner", label: "Dinner" },
+];
+
 function mealsSlot(p) {
-  return p.meal_slot === "lunch" ? "lunch" : "dinner";
+  return MEAL_SLOTS.some((s) => s.key === p.meal_slot) ? p.meal_slot : "dinner";
+}
+
+function mealsSlotRank(p) {
+  return MEAL_SLOTS.findIndex((s) => s.key === mealsSlot(p));
 }
 
 function mealsSlotHtml(p) {
-  const s = mealsSlot(p);
-  return `<span class="meal-slot" role="group" aria-label="Lunch or dinner">${["lunch", "dinner"].map((v) =>
-    `<button type="button" class="meal-slot-btn ${s === v ? "on" : ""}" data-slot="${v}" aria-pressed="${s === v}" title="${v === "lunch" ? "Make this lunch" : "Make this dinner"}">${v === "lunch" ? "Lunch" : "Dinner"}</button>`).join("")}</span>`;
+  const cur = mealsSlot(p);
+  return `<span class="meal-slot" role="group" aria-label="Breakfast, lunch or dinner">${MEAL_SLOTS.map((s) =>
+    `<button type="button" class="meal-slot-btn ${cur === s.key ? "on" : ""}" data-slot="${s.key}" aria-pressed="${cur === s.key}" title="Make this ${s.key}">${s.label}</button>`).join("")}</span>`;
 }
 
 async function setMealSlot(planId, slot) {
