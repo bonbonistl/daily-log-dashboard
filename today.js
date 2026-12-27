@@ -126,6 +126,7 @@ function renderTodayDashboard() {
   renderTodayPrayers(now);
   renderTodayJobs(now);
   renderTodayHealth(todayStr);
+  initQuickLog("todayQuickLog");
   renderTodayMeals(todayStr);
   renderTodayHeadlines();
   loadTodayWeather();

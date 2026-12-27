@@ -512,6 +512,38 @@ button:hover { border-color: var(--accent); }
   cursor: pointer;
 }
 
+/* Quick log / quick add: one-tap buttons for foods eaten often */
+.quick-log { margin: 14px 0; }
+.quick-head { display: flex; align-items: baseline; justify-content: space-between; }
+.quick-head .today-subhead { margin: 0; }
+.quick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.quick-chip-wrap { display: inline-flex; align-items: center; }
+.quick-chip {
+  background: none; border: 1px solid var(--panel-border); color: var(--text);
+  border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.quick-chip:hover { border-color: var(--accent); color: var(--accent); }
+.quick-chip:disabled { opacity: 0.5; cursor: default; }
+.quick-new { border-style: dashed; color: var(--muted); }
+.quick-chip-remove { background: none; border: none; color: var(--muted); font-size: 16px; padding: 4px 6px; cursor: pointer; }
+.quick-chip-remove:hover { color: var(--danger); }
+.quick-log .quick-msg .link-btn { font-size: 12px; }
+.quick-msg { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.quick-msg:empty { display: none; }
+.quick-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.quick-form-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-form input, .quick-form select {
+  background: var(--bg); border: 1px solid var(--panel-border); color: var(--text);
+  padding: 7px 9px; border-radius: 6px; font: inherit; font-size: 13px;
+}
+.quick-form input[type="number"] { width: 70px; }
+.quick-form button { font-size: 13px; padding: 6px 12px; }
+.plan-quick { margin-top: 8px; }
+.quick-log .link-btn, .plan-quick .link-btn { font-size: 13px; }
+.quick-log .hint { font-size: 12px; margin-top: 4px; }
+button.journal-star { background: none; border: none; padding: 0 2px; cursor: pointer; }
+.journal-star { color: var(--accent); font-size: 14px; }
+
 .gaps-grid.rol { grid-template-columns: 140px repeat(var(--days, 14), 1fr); }
 
 .rol-breakdown {

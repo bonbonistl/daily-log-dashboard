@@ -692,7 +692,7 @@ function renderJournal() {
       <div class="journal-item">
         <div class="row1">
           <span class="category">${r.category}</span>
-          <span class="time">${r.log_time ? formatTimeDisplay(r.log_date, r.log_time) : ""}</span>
+          <span class="time">${r.log_time ? formatTimeDisplay(r.log_date, r.log_time) : ""} ${journalStarHtml(r)}</span>
         </div>
         <div class="details">${text}</div>
         ${macrosHtml}
@@ -709,10 +709,13 @@ function renderJournal() {
   document.getElementById("journalList").innerHTML = todayRows.length
     ? itemsHtml
     : `<div class="journal-empty">Nothing logged today yet.</div>`;
+  wireJournalStars(todayRows);
 }
 
 function openJournal() {
   renderJournal();
+  // Stars depend on the quick list, so redraw once it's in.
+  initQuickLog("journalQuickLog").then(renderJournal);
   document.getElementById("journalDrawer").classList.add("open");
   document.getElementById("journalBackdrop").classList.add("open");
 }

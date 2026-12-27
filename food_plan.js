@@ -31,6 +31,7 @@ async function renderFoodPlanDeepDive() {
     sb.from("daily_log").select("calories, details")
       .eq("log_date", planViewDate)
       .eq("category", "Exercise"),
+    loadQuickFoods(), // for the Quick add buttons
   ]);
 
   const error = planRes.error || logRes.error || exRes.error;
@@ -83,6 +84,7 @@ function renderPlan() {
           <input type="number" class="plan-add-protein" placeholder="prot g" min="0" step="1" required />
           <button type="submit">Add</button>
         </form>
+        ${quickPlanHtml(slot)}
       </div>
     `;
   }).join("");
@@ -96,6 +98,7 @@ function renderPlan() {
   document.querySelectorAll(".plan-add-form").forEach((form) => {
     form.addEventListener("submit", (e) => { e.preventDefault(); addPlanItem(form); });
   });
+  wireQuickPlan();
 }
 
 // Forecast = what you've actually eaten today (real daily_log entries, whatever their
