@@ -105,8 +105,7 @@ async function loadTodayData() {
     checkins: checkinsRes.data,
     mealPlan: mealPlanRes.data,
     mealAway: new Set((mealAwayRes.data || []).map((a) => a.away_date)),
-    // Today shows alerts due today plus open overdue ones; everything else lives in GSD → Alerts.
-    alerts: (alertsRes.data || []).filter((a) => a.due_date === todayStr || (!a.done_at && a.due_date && a.due_date < todayStr)),
+    alerts: (alertsRes.data || []).filter((a) => alertShowsOnToday(a, todayStr)),
   };
   todayLoadedOnce = true;
   statusEl.classList.add("hidden");
@@ -1434,12 +1433,19 @@ function renderTodayCheckinPatterns() {
 
 // ---------- alerts ----------
 // Rows in `alerts` are written by Claude (or anything else) when it finds something that
-// needs doing. Today shows the ones due today or overdue (collapsible); recently done ones sit
+// needs doing. Today shows the ones due today, overdue or undated (collapsible); recently done ones sit
 // behind a toggle so a mis-tap can be undone.
 const ALERT_PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
 const ALERT_PRIORITY_TONE = { urgent: "urgent", high: "warn", normal: "info", low: "low" };
 let todayShowDoneAlerts = false;
 let todayAlertsCollapsed = localStorage.getItem("today:alertsCollapsed") === "1";
+
+// Due today, open and overdue, or no date at all (= show now, until done). Undated ones
+// finished today stay for Undo. Future ones wait in GSD → Alerts.
+function alertShowsOnToday(a, todayStr) {
+  if (!a.due_date) return !a.done_at || toLocalDateStr(new Date(a.done_at)) === todayStr;
+  return a.due_date === todayStr || (!a.done_at && a.due_date < todayStr);
+}
 
 function alertAgo(ts) {
   const mins = Math.round((Date.now() - new Date(ts)) / 60000);
