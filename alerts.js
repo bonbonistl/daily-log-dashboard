@@ -107,7 +107,7 @@ function renderAlertsTable() {
       : `<span class="hint">No date</span>`;
     const link = a.link ? ` <a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
     return `<tr class="alerts-row alerts-${st.key}">
-      <td class="alerts-date">${dateText}</td>
+      <td class="alerts-date"><button type="button" class="link-btn alerts-date-btn" data-alert-date="${a.id}" title="Change the date">${dateText}</button></td>
       <td>
         <button type="button" class="link-btn alerts-title" data-alert-edit="${a.id}" title="Edit">${escHtml(a.title)}</button>
         ${a.detail ? `<div class="alert-detail">${escHtml(a.detail)}</div>` : ""}
@@ -129,6 +129,7 @@ function renderAlertsTable() {
   }).join("");
 
   body.querySelectorAll("[data-alert-edit]").forEach((b) => b.addEventListener("click", () => startAlertEdit(Number(b.dataset.alertEdit))));
+  body.querySelectorAll("[data-alert-date]").forEach((b) => b.addEventListener("click", () => editAlertDate(Number(b.dataset.alertDate), b)));
   body.querySelectorAll("[data-alert-finish]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertFinish), { done_at: new Date().toISOString() })));
   body.querySelectorAll("[data-alert-reopen]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertReopen), { done_at: null })));
   body.querySelectorAll("[data-alert-delete]").forEach((b) => b.addEventListener("click", () => deleteAlertRow(Number(b.dataset.alertDelete))));
@@ -140,6 +141,55 @@ async function updateAlertRow(id, patch) {
   const row = alertsRows.find((a) => a.id === id);
   if (row) Object.assign(row, patch);
   renderAlertsTable();
+}
+
+// Click a "Pops up" date to change it in place. A picked or fully typed date saves right
+// away; clearing it saves on leaving the field (a half-typed date also reads as empty, so
+// that only counts when the field is really blank). Escape puts the old date back.
+function editAlertDate(id, btn) {
+  const row = alertsRows.find((a) => a.id === id);
+  if (!row) return;
+  const original = row.due_date;
+  const input = document.createElement("input");
+  input.type = "date";
+  input.className = "alerts-date-input";
+  input.value = original || "";
+  input.setAttribute("aria-label", `Pops up on, for ${row.title}`);
+  btn.replaceWith(input);
+
+  let saving = Promise.resolve();
+  const save = (due) => {
+    saving = saving.then(async () => {
+      if (due === row.due_date) return;
+      const { error } = await sb.from("alerts").update({ due_date: due }).eq("id", id);
+      if (error) { alert("Couldn't change the date: " + error.message); return; }
+      row.due_date = due;
+      if (alertsEditingId === id) document.getElementById("alertDueInput").value = due || "";
+    });
+  };
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    await saving;
+    renderAlertsTable();
+  };
+  // Typing a year passes through 0002, 0020…, so wait for a real one.
+  const complete = () => input.value >= "2000-01-01";
+  input.addEventListener("change", () => { if (complete()) save(input.value); });
+  const finish = () => {
+    if (closed) return;
+    if (complete()) save(input.value);
+    else if (!input.value && !input.validity.badInput) save(null);
+    close();
+  };
+  input.addEventListener("blur", finish);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); finish(); }
+    if (e.key === "Escape") { save(original); close(); }
+  });
+  input.focus();
+  try { input.showPicker(); } catch (_) { /* no picker here — typing still works */ }
 }
 
 async function deleteAlertRow(id) {

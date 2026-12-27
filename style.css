@@ -1773,6 +1773,9 @@ button:hover { border-color: var(--accent); }
 .alert-form textarea { resize: vertical; }
 .alert-form-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 .alerts-table .alerts-date { white-space: nowrap; }
+.alerts-table .alerts-date-btn { color: var(--text); font: inherit; text-decoration: none; text-align: left; }
+.alerts-table .alerts-date-btn:hover { text-decoration: underline; }
+.alerts-date-input { font: inherit; font-size: 13px; padding: 3px 6px; }
 .alerts-table .alerts-title { font-weight: 600; text-decoration: none; color: var(--text); text-align: left; }
 .alerts-table .alerts-title:hover { text-decoration: underline; }
 .alerts-table tr.alerts-done .alerts-title { font-weight: 400; text-decoration: line-through; color: var(--muted); }
