@@ -2908,6 +2908,12 @@ a.lists-item-title:hover { text-decoration: underline; }
 .lists-add-details > * { flex: 1 1 140px; }
 .lists-edit-details { display: flex; gap: 6px; flex-wrap: wrap; }
 .lists-edit-details > * { flex: 1 1 140px; min-width: 0; }
+.lists-item-status { flex-shrink: 0; width: 88px; padding: 3px 4px; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--panel-border); border-radius: 6px; cursor: pointer; }
+.lists-item-status.is-doing { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.lists-status-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.lists-status-field.hidden { display: none; }
+.lists-status-field select, .lists-status-field input { flex: 1; min-width: 0; }
+.lists-status-field input[type="date"] { padding: 7px 8px; font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--panel-border); border-radius: 8px; }
 .lists-item-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .lists-rating { display: flex; gap: 1px; margin-top: 3px; }
 .lists-star { background: none; border: none; padding: 0 1px; font-size: 15px; line-height: 1; color: var(--panel-border); cursor: pointer; }
