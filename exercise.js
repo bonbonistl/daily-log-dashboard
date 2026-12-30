@@ -8,6 +8,7 @@
 function classifyExerciseType(text) {
   const t = text || "";
   if (/\bride\b|\bcycling\b|\bbike\b/i.test(t)) return "Cycling";
+  if (/\bstrength training\b/i.test(t)) return "Strength"; // Apple Watch workout name
   if (/\d+\s*min\s+[\w&\s]+?\bstrength\b/i.test(t) || /\(\s*[^,]+,\s*strength\s*\)/i.test(t)) return "Strength";
   if (/\bwalk\b/i.test(t)) return "Walk";
   return "Other";

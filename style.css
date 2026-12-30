@@ -3044,3 +3044,29 @@ a.lists-item-title:hover { text-decoration: underline; }
   .okr-form, .okr-head, .okr-kr-edit { flex-wrap: wrap; }
   .okr-form > input, .okr-head .okr-title-input, .okr-kr-edit input[type="text"] { flex-basis: 100%; }
 }
+
+/* ---------- Health -> Strength ---------- */
+#strStatus { color: var(--muted); padding: 20px 0; text-align: center; }
+#healthStrength .hint { font-size: 13px; color: var(--muted); }
+#healthStrength input, #healthStrength select, #healthStrength textarea { font: inherit; font-size: 16px; padding: 6px 8px; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--panel-border); border-radius: 6px; }
+#healthStrength textarea { width: 100%; margin-top: 14px; resize: vertical; }
+#healthStrength ::placeholder { color: var(--muted); opacity: 0.6; }
+#healthStrength canvas { margin-bottom: 14px; }
+.str-form { display: flex; align-items: center; gap: 8px; }
+.str-form > input[type="text"] { flex: 1; }
+.data-table + .str-form, .str-add-movement { margin-top: 14px; }
+.str-form .str-name { font-weight: 600; }
+.str-total { margin: 14px 0 4px; font-size: 18px; font-weight: 600; }
+.str-movement { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--panel-border); }
+.str-movement-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; }
+.str-movement-head h3 { margin: 0; font-size: 15px; }
+.str-set { display: grid; grid-template-columns: 28px minmax(0, 140px) minmax(0, 100px) 64px 40px; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; }
+.str-set-labels { font-size: 12px; color: var(--muted); margin-bottom: 0; }
+.str-set-volume { text-align: right; font-variant-numeric: tabular-nums; }
+.str-actions { display: flex; gap: 8px; margin-top: 14px; }
+.str-actions .str-delete { margin-left: auto; color: var(--danger); }
+@media (max-width: 640px) {
+  .str-form { flex-wrap: wrap; }
+  .str-form > input[type="text"] { flex-basis: 100%; }
+  .str-add-movement select { width: 100%; }
+}

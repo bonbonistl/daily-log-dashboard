@@ -33,6 +33,7 @@ function activateTab(key) {
 
   // Not lazy-once like the others: Today is time-sensitive, so re-fetch on every visit.
   if (key === "today") loadTodayData();
+  if (key === "health" && currentHealthSubtab === "strength") loadStrengthData();
   if (key === "home" && !homeLoaded) {
     homeLoaded = true;
     loadFrameTVData();
@@ -70,6 +71,7 @@ TOP_TABS.forEach((t) => {
 const HEALTH_SUBTABS = [
   { key: "overview", btnId: "overviewSubtabBtn", contentId: "healthOverview" },
   { key: "exercise", btnId: "exerciseSubtabBtn", contentId: "healthExercise" },
+  { key: "strength", btnId: "strengthSubtabBtn", contentId: "healthStrength" },
   { key: "fasting", btnId: "fastingSubtabBtn", contentId: "healthFasting" },
   { key: "plan", btnId: "planSubtabBtn", contentId: "healthPlan" },
 ];
@@ -79,7 +81,10 @@ function activateHealthSubtab(key) {
     document.getElementById(t.btnId).classList.toggle("active", t.key === key);
     document.getElementById(t.contentId).classList.toggle("hidden", t.key !== key);
   });
+  const changed = currentHealthSubtab !== key;
   currentHealthSubtab = key;
+  // Re-fetch on each visit: Claude adds Apple Watch data from the phone.
+  if (key === "strength" && changed) loadStrengthData();
   updateUrlHash();
 }
 

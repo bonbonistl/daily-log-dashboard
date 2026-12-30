@@ -449,6 +449,7 @@
     <div class="subtabs">
       <button class="subtab-btn active" id="overviewSubtabBtn">Overview</button>
       <button class="subtab-btn" id="exerciseSubtabBtn">Exercise</button>
+      <button class="subtab-btn" id="strengthSubtabBtn">Strength</button>
       <button class="subtab-btn" id="fastingSubtabBtn">Fasting</button>
       <button class="subtab-btn" id="planSubtabBtn">Plan</button>
     </div>
@@ -528,6 +529,13 @@
         <h2>Dumbbell Weight <span class="hint">strength training load over time</span></h2>
         <canvas id="exWeightLevelChart" height="90"></canvas>
       </section>
+    </div>
+
+    <div id="healthStrength" class="subtab-content hidden">
+      <div id="strStatus">Loading strength data…</div>
+      <div id="strWorkout"></div>
+      <div id="strHistory"></div>
+      <div id="strMovements"></div>
     </div>
 
     <div id="healthFasting" class="subtab-content hidden">
@@ -1335,6 +1343,7 @@
   <script src="app.js"></script>
   <script src="spiritual.js"></script>
   <script src="exercise.js"></script>
+  <script src="strength.js"></script>
   <script src="fasting.js"></script>
   <script src="food_plan.js"></script>
   <script src="quick_foods.js"></script>
