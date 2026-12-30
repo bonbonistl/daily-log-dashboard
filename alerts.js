@@ -5,7 +5,8 @@
 let alertsRows = [];
 let alertsLoadedOnce = false;
 let alertsEditingId = null;
-// "active" = on Today or upcoming; "archive" = done (marked done alerts move here).
+// "active" = the list of alerts on Today or upcoming; "week" / "month" = calendar by
+// pop-up date; "archive" = done (marked done alerts move here).
 let alertsView = "active";
 
 // Column sorting, kept separately per view and reset every time the tab is opened, so it
@@ -69,8 +70,12 @@ function renderAlertsTable() {
   const filterEl = document.getElementById("alertsStatusFilter");
   const filter = filterEl.value;
   const archive = alertsView === "archive";
-  filterEl.classList.toggle("hidden", archive);
+  const calendar = alertsView === "week" || alertsView === "month";
+  filterEl.classList.toggle("hidden", archive || calendar);
+  document.getElementById("alertsTable").classList.toggle("hidden", calendar);
+  document.getElementById("alertsCalendar").classList.toggle("hidden", !calendar);
   document.querySelectorAll("[data-alerts-view]").forEach((b) => b.classList.toggle("on", b.dataset.alertsView === alertsView));
+  if (calendar) renderAlertsCalendar();
   const rows = alertsRows
     .filter((a) => (archive ? !!a.done_at : !a.done_at && (!filter || alertStatus(a).key === filter)))
     .sort((a, b) => compareAlerts(a, b, archive));
@@ -128,12 +133,139 @@ function renderAlertsTable() {
     </tr>`;
   }).join("");
 
-  body.querySelectorAll("[data-alert-edit]").forEach((b) => b.addEventListener("click", () => startAlertEdit(Number(b.dataset.alertEdit))));
+  bindAlertActions(body);
   body.querySelectorAll("[data-alert-date]").forEach((b) => b.addEventListener("click", () => editAlertDate(Number(b.dataset.alertDate), b)));
-  body.querySelectorAll("[data-alert-finish]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertFinish), { done_at: new Date().toISOString() })));
-  body.querySelectorAll("[data-alert-reopen]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertReopen), { done_at: null })));
   body.querySelectorAll("[data-alert-delete]").forEach((b) => b.addEventListener("click", () => deleteAlertRow(Number(b.dataset.alertDelete))));
 }
+
+// Edit / done / restore buttons, shared by the table and the calendar.
+function bindAlertActions(root) {
+  root.querySelectorAll("[data-alert-edit]").forEach((b) => b.addEventListener("click", () => startAlertEdit(Number(b.dataset.alertEdit))));
+  root.querySelectorAll("[data-alert-finish]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertFinish), { done_at: new Date().toISOString() })));
+  root.querySelectorAll("[data-alert-reopen]").forEach((b) => b.addEventListener("click", () => updateAlertRow(Number(b.dataset.alertReopen), { done_at: null })));
+}
+
+// ---------- week + month calendar ----------
+// Alerts sit on their pop-up date. Done ones stay there, crossed out; undated ones are
+// listed underneath. alertsCalDate is the selected day and decides which week/month shows.
+let alertsCalDate = null; // "YYYY-MM-DD"
+
+const alertsCalParse = (s) => new Date(s + "T00:00");
+const alertsCalAdd = (s, n) => toLocalDateStr(addDaysLocal(alertsCalParse(s), n));
+const alertsCalWeekStart = (s) => alertsCalAdd(s, -((alertsCalParse(s).getDay() + 6) % 7)); // Monday, like the rest of the app
+
+function compareCalendarAlerts(a, b) {
+  return !!a.done_at - !!b.done_at ||
+    (ALERT_PRIORITY_RANK[a.priority] ?? 2) - (ALERT_PRIORITY_RANK[b.priority] ?? 2) ||
+    a.title.localeCompare(b.title);
+}
+
+const alertsOnDay = (day) => alertsRows.filter((a) => a.due_date === day).sort(compareCalendarAlerts);
+
+function alertCalClass(a) {
+  if (a.done_at) return "is-done";
+  return a.due_date && a.due_date < todayLocalStr() ? "is-late" : `is-${a.priority}`;
+}
+
+function alertCalItemHtml(a) {
+  const late = !a.done_at && a.due_date && a.due_date < todayLocalStr();
+  const link = a.link ? `<a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
+  const meta = [late ? `<span class="alert-late">Overdue</span>` : "", a.category ? escHtml(a.category) : "", link].filter(Boolean).join(" · ");
+  return `<div class="alerts-cal-item ${escHtml(alertCalClass(a))}">
+    <div class="alerts-cal-item-text">
+      <button type="button" class="link-btn alerts-cal-item-title" data-alert-edit="${a.id}" title="Edit">${escHtml(a.title)}</button>
+      ${meta ? `<div class="alert-meta">${meta}</div>` : ""}
+    </div>
+    ${a.done_at
+      ? `<button type="button" data-alert-reopen="${a.id}" title="Move back to active">Restore</button>`
+      : `<button type="button" data-alert-finish="${a.id}">✓ Done</button>`}
+  </div>`;
+}
+
+function alertsWeekHtml(start) {
+  const days = Array.from({ length: 7 }, (_, i) => alertsCalAdd(start, i));
+  return `<div class="alerts-week">${days.map((day) => {
+    const items = alertsOnDay(day);
+    const d = alertsCalParse(day);
+    return `<section class="alerts-week-day${day === todayLocalStr() ? " is-today" : ""}">
+      <h4>${d.toLocaleDateString([], { weekday: "short" })} <span>${d.toLocaleDateString([], { month: "short", day: "numeric" })}</span></h4>
+      ${items.map(alertCalItemHtml).join("") || `<div class="hint alerts-week-empty">—</div>`}
+    </section>`;
+  }).join("")}</div>`;
+}
+
+function alertsMonthHtml(selected) {
+  const month = selected.slice(0, 7);
+  const first = alertsCalWeekStart(month + "-01");
+  const last = alertsCalParse(month + "-01");
+  last.setMonth(last.getMonth() + 1, 0);
+  const end = alertsCalAdd(alertsCalWeekStart(toLocalDateStr(last)), 6);
+  const days = [];
+  for (let day = first; day <= end; day = alertsCalAdd(day, 1)) days.push(day);
+
+  const cells = days.map((day) => {
+    const items = alertsOnDay(day);
+    const open = items.filter((a) => !a.done_at).length;
+    const cls = [day.slice(0, 7) !== month && "is-outside", day === todayLocalStr() && "is-today", day === selected && "is-selected"].filter(Boolean).join(" ");
+    const label = alertsCalParse(day).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    // Titles on a wide screen, dots on a phone (style.css shows one or the other).
+    const chips = items.slice(0, 3).map((a) => `<span class="alerts-month-chip ${escHtml(alertCalClass(a))}">${escHtml(a.title)}</span>`).join("");
+    return `<button type="button" class="alerts-month-day ${cls}" data-alerts-day="${day}" aria-pressed="${day === selected}" aria-label="${label}, ${open} open, ${items.length - open} done">
+      <span class="alerts-month-num">${Number(day.slice(8))}</span>${chips}
+      ${items.length > 3 ? `<span class="alerts-month-more">+${items.length - 3}<span class="alerts-month-more-word"> more</span></span>` : ""}
+    </button>`;
+  }).join("");
+
+  const items = alertsOnDay(selected);
+  return `<div class="alerts-month">
+      ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="alerts-month-head">${d}</div>`).join("")}
+      ${cells}
+    </div>
+    <h4 class="alerts-cal-subhead">${alertsCalParse(selected).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</h4>
+    ${items.map(alertCalItemHtml).join("") || `<div class="hint">No alerts on this day.</div>`}`;
+}
+
+function renderAlertsCalendar() {
+  if (!alertsCalDate) alertsCalDate = todayLocalStr();
+  const week = alertsView === "week";
+  const start = alertsCalWeekStart(alertsCalDate);
+  const fmt = (s, opts) => alertsCalParse(s).toLocaleDateString([], opts);
+  document.getElementById("alertsCalTitle").textContent = week
+    ? `${fmt(start, { month: "short", day: "numeric" })} – ${fmt(alertsCalAdd(start, 6), { month: "short", day: "numeric", year: "numeric" })}`
+    : fmt(alertsCalDate, { month: "long", year: "numeric" });
+
+  const undated = alertsRows.filter((a) => !a.due_date && !a.done_at).sort(compareCalendarAlerts);
+  const body = document.getElementById("alertsCalBody");
+  body.innerHTML = (week ? alertsWeekHtml(start) : alertsMonthHtml(alertsCalDate)) +
+    (undated.length ? `<h4 class="alerts-cal-subhead">No date</h4>${undated.map(alertCalItemHtml).join("")}` : "");
+
+  bindAlertActions(body);
+  body.querySelectorAll("[data-alerts-day]").forEach((b) => b.addEventListener("click", () => {
+    alertsCalDate = b.dataset.alertsDay;
+    renderAlertsCalendar();
+    body.querySelector(`[data-alerts-day="${alertsCalDate}"]`).focus({ preventScroll: true });
+  }));
+}
+
+function moveAlertsCalendar(dir) {
+  if (alertsView === "week") {
+    alertsCalDate = alertsCalAdd(alertsCalDate, 7 * dir);
+  } else {
+    const d = alertsCalParse(alertsCalDate.slice(0, 7) + "-01");
+    d.setMonth(d.getMonth() + dir);
+    const month = toLocalDateStr(d);
+    // Land on today when moving back to this month, else on the 1st.
+    alertsCalDate = month.slice(0, 7) === todayLocalStr().slice(0, 7) ? todayLocalStr() : month;
+  }
+  renderAlertsCalendar();
+}
+
+document.getElementById("alertsCalPrev").addEventListener("click", () => moveAlertsCalendar(-1));
+document.getElementById("alertsCalNext").addEventListener("click", () => moveAlertsCalendar(1));
+document.getElementById("alertsCalToday").addEventListener("click", () => {
+  alertsCalDate = todayLocalStr();
+  renderAlertsCalendar();
+});
 
 async function updateAlertRow(id, patch) {
   const { error } = await sb.from("alerts").update(patch).eq("id", id);

@@ -639,7 +639,9 @@
           <h2 id="alertsTableHeading">Alerts <span id="alertsCount" class="hint"></span></h2>
           <div class="panel-heading-actions">
             <div class="crm-view-toggle" role="group" aria-label="Alerts view">
-              <button type="button" class="crm-view-btn on" data-alerts-view="active">Active</button>
+              <button type="button" class="crm-view-btn on" data-alerts-view="active">List</button>
+              <button type="button" class="crm-view-btn" data-alerts-view="week">Week</button>
+              <button type="button" class="crm-view-btn" data-alerts-view="month">Month</button>
               <button type="button" class="crm-view-btn" data-alerts-view="archive">🗄 Archive <span id="alertsArchiveCount"></span></button>
             </div>
             <select id="alertsStatusFilter">
@@ -650,7 +652,16 @@
           </div>
         </div>
         <div id="alertsLoading">Loading alerts…</div>
-        <table class="data-table alerts-table">
+        <div id="alertsCalendar" class="hidden">
+          <div class="alerts-cal-nav">
+            <button type="button" id="alertsCalPrev" aria-label="Previous">‹</button>
+            <button type="button" id="alertsCalToday">Today</button>
+            <button type="button" id="alertsCalNext" aria-label="Next">›</button>
+            <h3 id="alertsCalTitle" aria-live="polite"></h3>
+          </div>
+          <div id="alertsCalBody"></div>
+        </div>
+        <table class="data-table alerts-table" id="alertsTable">
           <thead>
             <tr>
               <th class="sortable-th" data-alerts-sort="date">Pops up<span class="sort-indicator"></span></th>
@@ -1089,6 +1100,7 @@
       <h2 id="personDrawerTitle">Person</h2>
       <button id="personDrawerCloseBtn" aria-label="Close">&times;</button>
     </div>
+    <div id="personAddressCard" class="person-address-card hidden"></div>
     <form id="personDetailsForm" class="detail-form">
       <label>Name
         <input type="text" id="personName" maxlength="200" required />
@@ -1115,7 +1127,8 @@
         <input type="tel" id="personPhone" placeholder="(555) 555-5555" maxlength="50" />
       </label>
       <fieldset class="person-address">
-        <legend>Mailing address <button type="button" id="personCopySpouseAddressBtn" class="link-btn hidden">Same as spouse</button></legend>
+        <legend>Mailing address</legend>
+        <label id="personShareAddressLabel" class="detail-form-checkbox-label hidden"><input type="checkbox" id="personShareAddress" /> <span id="personShareAddressText"></span></label>
         <input type="text" id="personAddress1" placeholder="Street address" maxlength="200" autocomplete="off" />
         <input type="text" id="personAddress2" placeholder="Apt, suite, unit (optional)" maxlength="200" autocomplete="off" />
         <div class="person-address-row">

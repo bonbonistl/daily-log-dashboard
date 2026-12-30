@@ -96,9 +96,38 @@ const personById = (id) => (id == null ? null : people.find((x) => String(x.id) 
 const spouseOf = (p) => personById(p.spouse_id);
 const hasMailingAddress = (p) => !!(p.address_line1 && p.address_line1.trim());
 
-const personLocation = (p) => [p.city, p.state, p.country].filter(Boolean).join(", ");
+// Address columns and the rail inputs that edit them.
+const PERSON_ADDRESS_INPUTS = {
+  address_line1: "personAddress1",
+  address_line2: "personAddress2",
+  city: "personCity",
+  state: "personState",
+  postal_code: "personPostal",
+  country: "personCountry",
+};
+const addressPart = (p, field) => (p[field] || "").trim().toLowerCase();
+const hasAnyAddress = (p) => Object.keys(PERSON_ADDRESS_INPUTS).some((f) => addressPart(p, f));
+
+// True when two spouses' addresses match, or one is unfinished and doesn't contradict the other.
+function sharesAddress(a, b) {
+  if (Object.keys(PERSON_ADDRESS_INPUTS).every((f) => addressPart(a, f) === addressPart(b, f))) return true;
+  if (hasMailingAddress(a) && hasMailingAddress(b)) return false;
+  return ["city", "state"].every((f) => !addressPart(a, f) || !addressPart(b, f) || addressPart(a, f) === addressPart(b, f));
+}
+
+// Whose record holds this person's address: their own, or their spouse's when theirs is blank.
+function addressFor(p) {
+  const spouse = spouseOf(p);
+  if (!spouse || hasMailingAddress(p) || !sharesAddress(p, spouse)) return p;
+  return hasMailingAddress(spouse) || !hasAnyAddress(p) ? spouse : p;
+}
+
+const personLocation = (p) => {
+  const a = addressFor(p);
+  return [a.city, a.state, a.country].filter(Boolean).join(", ");
+};
 // The location filter groups by state when there is one (most people are US), else country.
-const personRegion = (p) => p.state || p.country || "";
+const personRegion = (p) => addressFor(p).state || addressFor(p).country || "";
 
 const lowerOrNull = (s) => (s ? s.toLowerCase() : null);
 
@@ -183,8 +212,8 @@ const PEOPLE_INFO_FILTERS = {
   no_linkedin: (p) => !p.linkedin_url,
   no_location: (p) => !personLocation(p),
   no_title: (p) => !p.title,
-  has_address: (p) => hasMailingAddress(p),
-  no_address: (p) => !hasMailingAddress(p),
+  has_address: (p) => hasMailingAddress(addressFor(p)),
+  no_address: (p) => !hasMailingAddress(addressFor(p)),
   married: (p) => !!spouseOf(p),
   xmas: (p) => !!p.christmas_card,
 };
@@ -238,7 +267,7 @@ function renderPeopleTable() {
 
   bodyEl.innerHTML = visible.map((p) => {
     const businessName = businessNameFor(p.business_id);
-    const location = [p.city, p.state, p.country].filter(Boolean).join(", ");
+    const location = personLocation(p);
     const links = [
       p.linkedin_url ? `<a class="job-careers-link" href="${p.linkedin_url}" target="_blank" rel="noopener noreferrer">LinkedIn</a>` : "",
       p.instagram_url ? `<a class="job-careers-link" href="${p.instagram_url}" target="_blank" rel="noopener noreferrer">Instagram</a>` : "",
@@ -342,14 +371,10 @@ function openPersonDrawer(personId) {
   document.getElementById("personEmail").value = person.email || "";
   document.getElementById("personPhone").value = person.phone || "";
   document.getElementById("personSpouse").innerHTML = spouseSelectHtml(person);
-  document.getElementById("personAddress1").value = person.address_line1 || "";
-  document.getElementById("personAddress2").value = person.address_line2 || "";
-  document.getElementById("personPostal").value = person.postal_code || "";
+  fillPersonAddress(addressFor(person));
   document.getElementById("personXmas").checked = !!person.christmas_card;
-  updateCopySpouseAddressBtn();
-  document.getElementById("personCity").value = person.city || "";
-  document.getElementById("personState").value = person.state || "";
-  document.getElementById("personCountry").value = person.country || "";
+  syncShareAddress();
+  renderPersonAddressCard();
   document.getElementById("personBirthday").value = person.birthday || "";
 
   personNotes = [];
@@ -390,6 +415,7 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
   e.preventDefault();
   if (openPersonId == null) return;
 
+  const address = personAddressFormValues();
   const update = {
     name: document.getElementById("personName").value.trim(),
     business_id: document.getElementById("personBusiness").value || null,
@@ -398,12 +424,7 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
     instagram_url: document.getElementById("personInstagram").value.trim() || null,
     email: document.getElementById("personEmail").value.trim() || null,
     phone: document.getElementById("personPhone").value.trim() || null,
-    city: document.getElementById("personCity").value.trim() || null,
-    state: document.getElementById("personState").value.trim() || null,
-    country: document.getElementById("personCountry").value.trim() || null,
-    address_line1: document.getElementById("personAddress1").value.trim() || null,
-    address_line2: document.getElementById("personAddress2").value.trim() || null,
-    postal_code: document.getElementById("personPostal").value.trim() || null,
+    ...address,
     spouse_id: document.getElementById("personSpouse").value || null,
     birthday: document.getElementById("personBirthday").value.trim() || null,
   };
@@ -420,10 +441,20 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
     if (spouseErr) { alert("Failed to update spouse's Christmas card: " + spouseErr.message); return; }
   }
 
-  const { error } = await sb.from("people").update(update).eq("id", openPersonId);
+  const personId = openPersonId;
+  const shareAddress = newSpouse && document.getElementById("personShareAddress").checked;
+  const { error } = await sb.from("people").update(update).eq("id", personId);
   if (error) { alert("Failed to save contact details: " + error.message); return; }
-  document.getElementById("personDrawerTitle").textContent = update.name;
+  if (shareAddress) {
+    const { error: addrErr } = await sb.from("people").update(address).eq("id", newSpouse.id);
+    if (addrErr) alert(`Saved ${update.name}, but couldn't update ${newSpouse.name}'s address: ${addrErr.message}`);
+  }
   await loadCrmData();
+  if (openPersonId === personId) {
+    document.getElementById("personDrawerTitle").textContent = update.name;
+    syncShareAddress();
+    renderPersonAddressCard();
+  }
   // Contact badges on the Businesses subtab show name + title + business link.
   if (typeof loadBusinessesData === "function" && typeof businessesLoadedOnce !== "undefined" && businessesLoadedOnce) loadBusinessesData();
   // The rail can be opened from the Today dashboard's birthdays — keep that in sync.
@@ -442,23 +473,59 @@ function spouseSelectHtml(person) {
   ].join("");
 }
 
-function updateCopySpouseAddressBtn() {
+// Married couples share one address: while the box is ticked, saving either spouse writes
+// the address to both. It starts ticked unless the two have different addresses on file.
+function syncShareAddress() {
+  const person = personById(openPersonId);
   const spouse = personById(document.getElementById("personSpouse").value);
-  document.getElementById("personCopySpouseAddressBtn").classList.toggle("hidden", !(spouse && hasMailingAddress(spouse)));
+  document.getElementById("personShareAddressLabel").classList.toggle("hidden", !spouse);
+  document.getElementById("personShareAddressText").textContent = spouse ? `Same address as ${spouse.name}` : "";
+  document.getElementById("personShareAddress").checked = !!(person && spouse && sharesAddress(person, spouse));
 }
-document.getElementById("personSpouse").addEventListener("change", updateCopySpouseAddressBtn);
 
-document.getElementById("personCopySpouseAddressBtn").addEventListener("click", () => {
+function fillPersonAddress(p) {
+  Object.entries(PERSON_ADDRESS_INPUTS).forEach(([field, id]) => { document.getElementById(id).value = p[field] || ""; });
+}
+
+const personAddressFormValues = () => Object.fromEntries(
+  Object.entries(PERSON_ADDRESS_INPUTS).map(([field, id]) => [field, document.getElementById(id).value.trim() || null]));
+
+// Ticking the box brings in the spouse's address, unless they don't have one yet (then
+// this person's address is the one that gets shared).
+function useSpouseAddress() {
   const spouse = personById(document.getElementById("personSpouse").value);
-  if (!spouse) return;
-  const set = (id, v) => { document.getElementById(id).value = v || ""; };
-  set("personAddress1", spouse.address_line1);
-  set("personAddress2", spouse.address_line2);
-  set("personCity", spouse.city);
-  set("personState", spouse.state);
-  set("personPostal", spouse.postal_code);
-  set("personCountry", spouse.country);
+  if (spouse && document.getElementById("personShareAddress").checked && hasMailingAddress(spouse)) fillPersonAddress(spouse);
+}
+document.getElementById("personShareAddress").addEventListener("change", useSpouseAddress);
+document.getElementById("personSpouse").addEventListener("change", () => {
+  syncShareAddress();
+  if (!personAddressFormValues().address_line1) useSpouseAddress();
 });
+
+// Address at the top of the rail, one tap from driving directions. Apple devices get Apple
+// Maps plus a Google Maps option; everything else gets Google Maps.
+function renderPersonAddressCard() {
+  const card = document.getElementById("personAddressCard");
+  const person = personById(openPersonId);
+  const from = person && addressFor(person);
+  card.classList.toggle("hidden", !from || !hasMailingAddress(from));
+  if (!from || !hasMailingAddress(from)) { card.innerHTML = ""; return; }
+
+  const lines = addressLines(from);
+  // Leave the unit number out of the destination — it can throw off the map search.
+  const dest = encodeURIComponent(addressLines({ ...from, address_line2: null }).join(", "));
+  const google = `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
+  const apple = `https://maps.apple.com/?daddr=${dest}&dirflg=d`;
+  const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+  const attrs = `target="_blank" rel="noopener noreferrer"`;
+  const poBox = /^\s*p\.?\s*o\.?\s*box/i.test(from.address_line1); // nowhere to drive to
+  card.innerHTML = `
+    <div class="person-address-card-text">${escCrm(lines.join("\n"))}</div>
+    ${poBox ? "" : `<div class="person-address-card-actions">
+      <a class="person-directions-btn" href="${isApple ? apple : google}" ${attrs}><span>🚗</span> Directions</a>
+      ${isApple ? `<a class="person-directions-alt" href="${google}" ${attrs}>Google Maps</a>` : ""}
+    </div>`}`;
+}
 
 // ---------- Christmas card list (one row per household) ----------
 const DOMESTIC_COUNTRIES = ["", "us", "usa", "u.s.", "u.s.a.", "united states", "united states of america"];
