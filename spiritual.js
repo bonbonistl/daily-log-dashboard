@@ -4,7 +4,16 @@ const TIME_KEY = { Morning: "morning", "Mid Morning": "mid_morning", Noon: "noon
 const DAYS_OF_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const ROL_RANGE_DAYS = 14;
 
-let rolRows = [];
+// Weekly / monthly habits (rule_of_life_practices.cadence) have no time slot. They're due
+// `target` times any time in the period, and are logged with time_of_day = PERIOD_SLOT.
+const PERIOD_SLOT = "Anytime";
+const PERIOD_CADENCES = {
+  weekly: { heading: "This Week", unit: "week", history: 8 },
+  monthly: { heading: "This Month", unit: "month", history: 6 },
+};
+
+let rolRows = []; // daily habits only
+let rolPeriodRows = []; // weekly/monthly check-offs, going back far enough for their history
 let rolPractices = []; // active (non-archived) [{id, name, emoji, morning, mid_morning, noon, after_work, night, days, sort_order, archived_at}], ordered by sort_order
 let rolArchivedPractices = []; // archived ones — only shown in the Manage Practices drawer, for restoring
 let rolDisruptions = [];
@@ -28,16 +37,18 @@ async function loadSpiritualData() {
   cutoff.setDate(cutoff.getDate() - ROL_RANGE_DAYS + 1);
 
   const fetchPromise = Promise.all([
-    sb.from("rule_of_life_log").select("*").gte("log_date", toLocalDateStr(cutoff))
+    sb.from("rule_of_life_log").select("*").neq("time_of_day", PERIOD_SLOT).gte("log_date", toLocalDateStr(cutoff))
       .order("log_date", { ascending: true }).order("id", { ascending: true }),
     sb.from("rule_of_life_practices").select("*").order("sort_order", { ascending: true }),
     sb.from("rule_of_life_disruptions").select("*").gte("log_date", toLocalDateStr(cutoff))
       .order("log_date", { ascending: true }).order("id", { ascending: true }),
+    sb.from("rule_of_life_log").select("*").eq("time_of_day", PERIOD_SLOT).gte("log_date", periodHistoryStart(todayLocalStr()))
+      .order("log_date", { ascending: true }).order("id", { ascending: true }),
   ]);
 
-  let logRes, practicesRes, disruptionsRes;
+  let logRes, practicesRes, disruptionsRes, periodRes;
   try {
-    [logRes, practicesRes, disruptionsRes] = await withTimeout(fetchPromise, 15000, "Loading spiritual data");
+    [logRes, practicesRes, disruptionsRes, periodRes] = await withTimeout(fetchPromise, 15000, "Loading spiritual data");
   } catch (e) {
     document.getElementById("rolLoading").textContent = e.message;
     document.getElementById("rolLoading").classList.remove("hidden");
@@ -45,7 +56,7 @@ async function loadSpiritualData() {
   }
 
   document.getElementById("rolLoading").classList.add("hidden");
-  const error = logRes.error || practicesRes.error || disruptionsRes.error;
+  const error = logRes.error || practicesRes.error || disruptionsRes.error || periodRes.error;
   if (error) {
     document.getElementById("rolLoading").textContent = "Error loading data: " + error.message;
     document.getElementById("rolLoading").classList.remove("hidden");
@@ -53,8 +64,11 @@ async function loadSpiritualData() {
   }
   markUpdated("spiritualUpdatedAt");
   spiritualLoadedOnce = true;
-  rolRows = logRes.data;
   rolPractices = practicesRes.data.filter((p) => !p.archived_at);
+  // A habit moved from daily to weekly keeps its old daily log rows; leave them out of the daily stats.
+  const periodNames = new Set(rolPractices.filter(isPeriodPractice).map((p) => p.name));
+  rolRows = logRes.data.filter((r) => !periodNames.has(r.practice));
+  rolPeriodRows = periodRes.data;
   rolArchivedPractices = practicesRes.data.filter((p) => p.archived_at);
   rolDisruptions = disruptionsRes.data;
   renderSpiritual();
@@ -66,10 +80,12 @@ function renderSpiritual() {
   renderRolCards(todayStr);
   renderRolGrid(todayStr);
   renderRolBreakdown(todayStr);
+  renderPeriodHistory(todayStr);
   renderPracticesList();
   renderDisruptionBreakdown();
   renderDisruptionList();
   document.querySelectorAll("#gsdHabits .cards, #gsdHabits .panel").forEach((el) => el.classList.remove("hidden"));
+  document.getElementById("rolPeriodPanel").classList.toggle("hidden", !rolPractices.some(isPeriodPractice));
 }
 
 function getCheckinViewDate() {
@@ -97,7 +113,66 @@ function practiceLabel(p) {
   return p.emoji ? `${p.emoji} ${p.name}` : p.name;
 }
 
+function isPeriodPractice(p) {
+  return p.cadence === "weekly" || p.cadence === "monthly";
+}
+
+// First and last day of the week (Mon–Sun) or month that dateStr falls in.
+function periodRange(cadence, dateStr) {
+  const d = new Date(dateStr + "T00:00:00");
+  const start = cadence === "monthly"
+    ? new Date(d.getFullYear(), d.getMonth(), 1)
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  const end = cadence === "monthly"
+    ? new Date(start.getFullYear(), start.getMonth() + 1, 0)
+    : new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  return { start: toLocalDateStr(start), end: toLocalDateStr(end) };
+}
+
+// The last n periods up to and including the one containing dateStr, oldest first.
+function recentPeriods(cadence, dateStr, n) {
+  const out = [periodRange(cadence, dateStr)];
+  while (out.length < n) {
+    const before = new Date(out[0].start + "T00:00:00");
+    before.setDate(before.getDate() - 1);
+    out.unshift(periodRange(cadence, toLocalDateStr(before)));
+  }
+  return out;
+}
+
+function periodHistoryStart(todayStr) {
+  return Object.entries(PERIOD_CADENCES)
+    .map(([cadence, c]) => recentPeriods(cadence, todayStr, c.history)[0].start)
+    .sort()[0];
+}
+
+// Where a weekly/monthly habit stands in the period containing dateStr. `row` is the log
+// row its check-in box stands for: the skip, the check-off made on dateStr, or (once the
+// target is met) the latest one — so unchecking always undoes something visible.
+function periodStatus(p, rows, dateStr) {
+  const { start, end } = periodRange(p.cadence, dateStr);
+  const mine = rows.filter((r) => r.practice === p.name && r.log_date >= start && r.log_date <= end)
+    .sort((a, b) => a.log_date.localeCompare(b.log_date));
+  const done = mine.filter((r) => !r.skipped);
+  const count = done.length;
+  const met = count >= p.target;
+  const skip = met ? null : mine.find((r) => r.skipped) || null;
+  const row = skip || done.find((r) => r.log_date === dateStr) || (met ? done[done.length - 1] : null);
+  return { count, met, skipped: !!skip, settled: met || !!skip, row };
+}
+
+function periodItemHtml(p, status, dateStr) {
+  const tags = [];
+  if (p.cadence === "weekly" && p.days.length && p.days.length < 7) tags.push(p.days.map((i) => DAYS_OF_WEEK[i]).join(", "));
+  if (p.target > 1) tags.push(`${status.count}/${p.target}`);
+  if (status.met && status.row.log_date !== dateStr) tags.push(`done ${fmtShort(status.row.log_date)}`);
+  return habitItemHtml(p, PERIOD_SLOT, status.row, tags.join(" · "), `Skip this ${PERIOD_CADENCES[p.cadence].unit}`);
+}
+
+// Is this practice due on this particular day? Never true for weekly/monthly habits, which
+// keeps them out of the time slots and every per-day stat (here, Today and Insights).
 function practiceAppliesOnDate(p, dateStr) {
+  if (isPeriodPractice(p)) return false;
   return p.days.includes(new Date(dateStr + "T00:00:00").getDay());
 }
 
@@ -114,14 +189,14 @@ function rolSkippedSet(rows) {
 
 // Shared check-in row used by the Habits tab and the Today dashboard.
 // Clicking the row toggles done; the Skip button toggles skipped.
-function habitItemHtml(p, time, row, extraLabel) {
+function habitItemHtml(p, time, row, extraLabel, skipTitle = "Skip this today") {
   const state = !row ? "" : row.skipped ? "skipped" : "done";
   return `
     <label class="rol-item ${state}" data-time="${escHtml(time)}" data-practice="${escHtml(p.name)}" data-id="${row ? row.id : ""}" data-state="${state}">
       <input type="checkbox" ${state === "done" ? "checked" : ""} />
       <span class="rol-item-name">${escHtml(practiceLabel(p))}</span>
       ${extraLabel ? `<span class="today-item-tag">${escHtml(extraLabel)}</span>` : ""}
-      <button type="button" class="rol-skip-btn" title="${state === "skipped" ? "Undo skip" : "Skip this today"}">${state === "skipped" ? "Skipped" : "Skip"}</button>
+      <button type="button" class="rol-skip-btn" title="${state === "skipped" ? "Undo skip" : skipTitle}">${state === "skipped" ? "Skipped" : "Skip"}</button>
     </label>
   `;
 }
@@ -147,7 +222,7 @@ function wireHabitItems(container, getDate, onChange) {
 async function setHabitState(date, time, practice, id, target) {
   let res;
   if (!target) res = await sb.from("rule_of_life_log").delete().eq("id", id);
-  else if (id) res = await sb.from("rule_of_life_log").update({ skipped: target === "skipped" }).eq("id", id);
+  else if (id) res = await sb.from("rule_of_life_log").update({ skipped: target === "skipped", log_date: date }).eq("id", id);
   else res = await sb.from("rule_of_life_log").insert({ log_date: date, time_of_day: time, practice, skipped: target === "skipped" });
   if (res.error) { alert("Failed to update: " + res.error.message); return false; }
   return true;
@@ -180,6 +255,25 @@ function renderCheckin() {
           ${applicable.length ? `<span class="checkin-group-count">${doneCount}/${dueCount}${skippedCount ? ` · ${skippedCount} skipped` : ""}</span>` : ""}
         </button>
         <div class="rol-checklist">${applicable.length ? items : `<div class="journal-empty">No practices assigned to ${time.toLowerCase()}.</div>`}</div>
+      </div>
+    `;
+  }).join("") + Object.entries(PERIOD_CADENCES).map(([cadence, { heading, unit }]) => {
+    const items = rolPractices.filter((p) => p.cadence === cadence)
+      .map((p) => ({ p, status: periodStatus(p, rolPeriodRows, viewDate) }));
+    if (!items.length) return "";
+    const due = items.filter((it) => !it.status.skipped);
+    const skippedCount = items.length - due.length;
+    const allDone = items.every((it) => it.status.settled);
+    const collapsed = checkinManualCollapse.hasOwnProperty(cadence) ? checkinManualCollapse[cadence] : allDone;
+    const thisPeriod = periodRange(cadence, viewDate).start === periodRange(cadence, todayLocalStr()).start;
+    return `
+      <div class="checkin-group ${collapsed ? "collapsed" : ""} ${allDone ? "all-done" : ""}" data-time="${cadence}">
+        <button type="button" class="checkin-group-header">
+          <span class="checkin-group-chevron">▾</span>
+          <h3>${thisPeriod ? heading : `Last ${unit}`}</h3>
+          <span class="checkin-group-count">${due.filter((it) => it.status.met).length}/${due.length}${skippedCount ? ` · ${skippedCount} skipped` : ""}</span>
+        </button>
+        <div class="rol-checklist">${items.map((it) => periodItemHtml(it.p, it.status, viewDate)).join("")}</div>
       </div>
     `;
   }).join("");
@@ -279,7 +373,7 @@ function renderRolGrid(todayStr) {
   let html = `<div class="row-label"></div>`;
   days.forEach((d) => { html += `<div class="date-label">${fmtShort(d)}</div>`; });
 
-  rolPractices.forEach((p) => {
+  rolPractices.filter((p) => !isPeriodPractice(p)).forEach((p) => {
     html += `<div class="row-label">${practiceLabel(p)}</div>`;
     days.forEach((d) => {
       if (!practiceAppliesOnDate(p, d)) {
@@ -303,7 +397,7 @@ function renderRolBreakdown(todayStr) {
   const doneSet = rolDoneSet(rolRows);
   const skippedSet = rolSkippedSet(rolRows);
 
-  const rows = rolPractices.map((p) => {
+  const rows = rolPractices.filter((p) => !isPeriodPractice(p)).map((p) => {
     const scheduledDays = days.filter((d) => practiceAppliesOnDate(p, d) && !skippedSet.has(`${d}|${p.name}`));
     const doneDays = scheduledDays.filter((d) => doneSet.has(`${d}|${p.name}`)).length;
     const pct = scheduledDays.length ? Math.round((doneDays / scheduledDays.length) * 100) : 0;
@@ -317,6 +411,36 @@ function renderRolBreakdown(todayStr) {
       <div class="rol-breakdown-pct">${r.pct}% <span class="rol-breakdown-days">(${r.doneDays}/${r.total})</span></div>
     </div>
   `).join("");
+}
+
+// One strip per weekly/monthly habit: a square per week or month, newest on the right.
+function renderPeriodHistory(todayStr) {
+  document.getElementById("rolPeriodHistory").innerHTML = Object.entries(PERIOD_CADENCES).map(([cadence, c]) => {
+    const practices = rolPractices.filter((p) => p.cadence === cadence);
+    if (!practices.length) return "";
+    const periods = recentPeriods(cadence, todayStr, c.history);
+    return `
+      <h3 class="period-history-heading">${cadence === "weekly" ? "Weekly" : "Monthly"} <span class="hint">last ${c.history} ${c.unit}s</span></h3>
+      ${practices.map((p) => `
+        <div class="period-history-row">
+          <div>${escHtml(practiceLabel(p))}</div>
+          <div class="period-history-cells">
+            ${periods.map((r) => {
+              const s = periodStatus(p, rolPeriodRows, r.start);
+              const isCurrent = r.end >= todayStr;
+              const existed = toLocalDateStr(new Date(p.created_at)) <= r.end;
+              const cls = s.met ? "logged" : s.skipped ? "skipped" : s.count ? "partial" : isCurrent || !existed ? "not-scheduled" : "missing";
+              const when = cadence === "weekly"
+                ? `Week of ${fmtShort(r.start)}`
+                : new Date(r.start + "T00:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" });
+              const state = s.skipped ? "skipped" : !existed && !s.count ? "not tracked yet" : `${s.count}/${p.target}${isCurrent && !s.met ? " so far" : ""}`;
+              return `<span class="cell ${cls}" title="${when}: ${state}"></span>`;
+            }).join("")}
+          </div>
+        </div>
+      `).join("")}
+    `;
+  }).join("");
 }
 
 // ---------- disruption tracking ----------
@@ -429,7 +553,13 @@ function renderPracticesList() {
         <input type="text" class="practice-name-input" data-id="${p.id}" value="${escHtml(p.name)}" maxlength="80" autocomplete="off" aria-label="Practice name" />
         <button type="button" class="practice-archive-btn" data-id="${p.id}" title="Hide this practice everywhere; its history is kept">Archive</button>
       </div>
-      <div class="time-toggles">
+      <div class="cadence-row">
+        <select data-cadence-id="${p.id}" aria-label="How often">
+          ${["daily", "weekly", "monthly"].map((c) => `<option value="${c}" ${p.cadence === c ? "selected" : ""}>${c[0].toUpperCase()}${c.slice(1)}</option>`).join("")}
+        </select>
+        ${isPeriodPractice(p) ? `<label><input type="number" data-target-id="${p.id}" min="1" max="31" value="${p.target}" /> time${p.target === 1 ? "" : "s"} a ${PERIOD_CADENCES[p.cadence].unit}</label>` : ""}
+      </div>
+      ${isPeriodPractice(p) ? "" : `<div class="time-toggles">
         ${TIMES_OF_DAY.map((time) => {
           const key = TIME_KEY[time];
           return `
@@ -439,15 +569,16 @@ function renderPracticesList() {
             </label>
           `;
         }).join("")}
-      </div>
-      <div class="day-toggles">
+      </div>`}
+      ${p.cadence === "monthly" ? "" : `<div class="day-toggles">
+        ${p.cadence === "weekly" ? `<span class="hint">Usually on</span>` : ""}
         ${DAYS_OF_WEEK.map((day, i) => `
           <label class="day-toggle">
             <input type="checkbox" data-id="${p.id}" data-day="${i}" ${p.days.includes(i) ? "checked" : ""} />
             ${day}
           </label>
         `).join("")}
-      </div>
+      </div>`}
     </div>
   `).join("") + (rolArchivedPractices.length ? `
     <details class="archived-practices">
@@ -496,6 +627,19 @@ function renderPracticesList() {
       const { error } = await sb.from("rule_of_life_practices")
         .update({ archived_at: archiving ? new Date().toISOString() : null }).eq("id", btn.dataset.id);
       if (error) alert(`Failed to ${archiving ? "archive" : "restore"}: ` + error.message);
+      await loadSpiritualData();
+    });
+  });
+
+  document.querySelectorAll("#practicesList [data-cadence-id], #practicesList [data-target-id]").forEach((input) => {
+    input.addEventListener("change", async () => {
+      const id = input.dataset.cadenceId || input.dataset.targetId;
+      const patch = input.dataset.cadenceId
+        ? { cadence: input.value }
+        : { target: Math.min(31, Math.max(1, Math.round(Number(input.value)) || 1)) };
+      input.disabled = true;
+      const { error } = await sb.from("rule_of_life_practices").update(patch).eq("id", id);
+      if (error) { alert("Failed to update: " + error.message); }
       await loadSpiritualData();
     });
   });
@@ -567,6 +711,7 @@ document.getElementById("addPracticeForm").addEventListener("submit", async (e) 
     // where it belongs afterward via the checkboxes, rather than it defaulting into all four.
     const { error } = await sb.from("rule_of_life_practices").insert({
       name, emoji, sort_order: sortOrder,
+      cadence: document.getElementById("newPracticeCadence").value,
       morning: false, mid_morning: false, noon: false, after_work: false, night: false,
     });
     if (error) throw error;

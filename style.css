@@ -2989,3 +2989,46 @@ a.lists-item-title:hover { text-decoration: underline; }
 .grocery-order summary { cursor: pointer; font-size: 14px; }
 .grocery-order-lines { list-style: none; margin: 6px 0 4px; padding: 0 0 0 16px; font-size: 13px; }
 .grocery-order-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+
+/* ---------- weekly / monthly habits ---------- */
+.cadence-row { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); }
+.cadence-row + .time-toggles { margin-top: 8px; }
+.cadence-row input[type="number"] { width: 52px; font: inherit; padding: 4px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--panel-border); border-radius: 6px; }
+.day-toggles > .hint { font-size: 12px; color: var(--muted); }
+.period-history-heading { margin: 16px 0 6px; font-size: 13px; }
+.period-history-heading:first-child { margin-top: 0; }
+.period-history-heading .hint { font-weight: 400; color: var(--muted); }
+.period-history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 13px; }
+.period-history-cells { display: flex; gap: 4px; flex-shrink: 0; }
+.period-history-cells .cell { width: 16px; height: 16px; border-radius: 3px; }
+.cell.partial { background: linear-gradient(to top, var(--accent) 50%, var(--panel-border) 50%); }
+
+/* ---------- OKRs ---------- */
+#okrLoading { color: var(--muted); padding: 20px 0; text-align: center; }
+.okr-form { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.okr-form > input { flex: 1; min-width: 0; }
+.okr-form label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.okr-form input, .okr-card input:not([type="checkbox"]) { font: inherit; font-size: 14px; padding: 6px 8px; background: var(--panel); color: var(--text); border: 1px solid var(--panel-border); border-radius: 6px; }
+.okr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.okr-head h2 { margin: 0; font-size: 18px; }
+.okr-head .hint { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.okr-head .okr-title-input { flex: 1; min-width: 0; font-weight: 600; }
+.okr-progress { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.okr-progress .rol-breakdown-bar-track { flex: 1; }
+.okr-krs { list-style: none; margin: 10px 0 0; padding: 0; }
+.okr-krs li + li { border-top: 1px solid var(--panel-border); }
+.okr-kr { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-size: 14px; cursor: pointer; }
+.okr-kr input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+.okr-kr-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.okr-kr.done .okr-kr-title { text-decoration: line-through; color: var(--muted); }
+.okr-kr-due { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.okr-kr-due.late { color: var(--warn); font-weight: 600; }
+.okr-kr-edit { display: flex; gap: 8px; padding: 6px 0; }
+.okr-kr-edit input[type="text"] { flex: 1; min-width: 0; }
+.okr-actions { display: flex; gap: 8px; margin-top: 14px; }
+.okr-actions .okr-delete { margin-left: auto; color: var(--danger); }
+.okr-done h2 { color: var(--muted); }
+@media (max-width: 640px) {
+  .okr-form, .okr-head, .okr-kr-edit { flex-wrap: wrap; }
+  .okr-form > input, .okr-head .okr-title-input, .okr-kr-edit input[type="text"] { flex-basis: 100%; }
+}

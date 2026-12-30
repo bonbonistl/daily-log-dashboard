@@ -565,6 +565,7 @@
   <main id="spiritualApp" class="tab-content hidden">
     <div class="subtabs">
       <button class="subtab-btn active" id="habitsSubtabBtn">Habits</button>
+      <button class="subtab-btn" id="okrsSubtabBtn">OKRs</button>
       <button class="subtab-btn" id="alertsSubtabBtn">Alerts</button>
     </div>
 
@@ -598,11 +599,33 @@
       <div id="rolBreakdown" class="rol-breakdown"></div>
     </section>
 
+    <section class="panel hidden" id="rolPeriodPanel">
+      <h2>Weekly &amp; Monthly History</h2>
+      <div id="rolPeriodHistory"></div>
+    </section>
+
     <section class="panel hidden" id="disruptionTrendsPanel">
       <h2>What's Getting In The Way <span class="hint">last 14 days</span></h2>
       <div id="disruptionBreakdown" class="rol-breakdown"></div>
       <div id="disruptionList" class="fast-list disruption-list"></div>
     </section>
+    </div>
+
+    <div id="gsdOkrs" class="subtab-content hidden">
+      <section class="panel" id="okrFormPanel">
+        <div class="panel-heading-row">
+          <h2>Add an objective</h2>
+          <span id="okrUpdatedAt" class="updated-at"></span>
+        </div>
+        <p class="hint drawer-hint">A big, one-time goal. Give it key results: the concrete steps that show you got there.</p>
+        <form id="okrForm" class="okr-form">
+          <input type="text" id="okrTitleInput" placeholder="What do you want to accomplish?" aria-label="Objective" required maxlength="200" autocomplete="off">
+          <label>By <input type="date" id="okrDateInput"></label>
+          <button type="submit" class="lists-primary">Add</button>
+        </form>
+      </section>
+      <div id="okrLoading">Loading OKRs…</div>
+      <div id="okrList"></div>
     </div>
 
     <div id="gsdAlerts" class="subtab-content hidden">
@@ -1281,10 +1304,15 @@
       <h2>Manage Practices</h2>
       <button id="practicesCloseBtn" aria-label="Close">&times;</button>
     </div>
-    <p class="hint drawer-hint">Choose which check-ins each practice shows up in, and which days of the week it's scheduled for. Click a name to rename it. Archive hides a practice everywhere but keeps its history; restore it anytime from the Archived list.</p>
+    <p class="hint drawer-hint">Choose how often each practice happens. Daily ones show up in the check-ins and on the days you pick; weekly and monthly ones can be checked off any day. Click a name to rename it. Archive hides a practice everywhere but keeps its history; restore it anytime from the Archived list.</p>
     <form id="addPracticeForm" class="add-practice-form">
       <input type="text" id="newPracticeEmoji" class="practice-emoji-input" placeholder="🙂" maxlength="8" autocomplete="off" readonly />
       <input type="text" id="newPracticeName" placeholder="New practice name" maxlength="80" required />
+      <select id="newPracticeCadence" aria-label="How often">
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+      </select>
       <button type="submit">Add</button>
     </form>
     <div id="practicesList" class="practices-list"></div>
@@ -1323,6 +1351,7 @@
   <script src="family.js"></script>
   <script src="today.js"></script>
   <script src="alerts.js"></script>
+  <script src="okrs.js"></script>
   <script src="tabs.js"></script>
   <script src="auth.js"></script>
 </body>

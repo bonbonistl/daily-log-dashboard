@@ -32,6 +32,7 @@ function addDaysLocal(d, n) {
 let todayData = null; // { practices, habitLog, people, openings, businesses, logRows, planRows, prayers, disruptions }
 let todayLoadedOnce = false;
 let todayShowUpcomingHabits = false;
+const todayShowPeriodHabits = { weekly: true, monthly: false };
 // Prayer requests are private — collapsed on every page load so nothing shows over your shoulder.
 let todayShowPrayers = false;
 
@@ -50,7 +51,7 @@ async function loadTodayData() {
 
   const fetchPromise = Promise.all([
     sb.from("rule_of_life_practices").select("*").is("archived_at", null).order("sort_order", { ascending: true }),
-    sb.from("rule_of_life_log").select("*").eq("log_date", todayStr),
+    sb.from("rule_of_life_log").select("*").eq("log_date", todayStr).neq("time_of_day", PERIOD_SLOT),
     sb.from("people").select("id, name, birthday, birthday_celebrated_year").not("birthday", "is", null),
     sb.from("job_openings").select("*"),
     sb.from("businesses").select("id, name"),
@@ -74,6 +75,9 @@ async function loadTodayData() {
     sb.from("alerts").select("*")
       .or(`done_at.is.null,done_at.gte.${addDaysLocal(new Date(), -ALERT_DONE_KEEP_DAYS).toISOString()}`)
       .order("created_at", { ascending: false }),
+    // Weekly/monthly habit check-offs so far this week and month.
+    sb.from("rule_of_life_log").select("*").eq("time_of_day", PERIOD_SLOT)
+      .gte("log_date", [periodRange("weekly", todayStr).start, periodRange("monthly", todayStr).start].sort()[0]),
   ]);
 
   let results;
@@ -91,10 +95,11 @@ async function loadTodayData() {
     return;
   }
 
-  const [practicesRes, habitLogRes, peopleRes, openingsRes, businessesRes, logRes, planRes, prayersRes, disruptionsRes, checkinsRes, mealPlanRes, mealAwayRes, alertsRes] = results;
+  const [practicesRes, habitLogRes, peopleRes, openingsRes, businessesRes, logRes, planRes, prayersRes, disruptionsRes, checkinsRes, mealPlanRes, mealAwayRes, alertsRes, habitPeriodRes] = results;
   todayData = {
     practices: practicesRes.data,
     habitLog: habitLogRes.data,
+    habitPeriodLog: habitPeriodRes.data,
     people: peopleRes.data,
     openings: openingsRes.data,
     businesses: businessesRes.data,
@@ -552,8 +557,32 @@ function renderTodayHabits(now, todayStr) {
     `;
   }
 
+  // Weekly/monthly habits: what's still open, plus anything checked off today (so it can be undone).
+  const weekday = new Date(todayStr + "T00:00:00").getDay();
+  Object.entries(PERIOD_CADENCES).forEach(([cadence, { heading }]) => {
+    const all = practices.filter((p) => p.cadence === cadence)
+      .map((p) => ({ p, status: periodStatus(p, todayData.habitPeriodLog, todayStr) }));
+    if (!all.length) return;
+    // Habits usually done on today's weekday go first.
+    const isUsualDay = (p) => cadence === "weekly" && p.days.length < 7 && p.days.includes(weekday);
+    const items = all.filter((it) => !it.status.settled || it.status.row.log_date === todayStr)
+      .sort((a, b) => isUsualDay(b.p) - isUsualDay(a.p));
+    const open = all.filter((it) => !it.status.settled).length;
+    const shown = todayShowPeriodHabits[cadence];
+    html += `
+      <button type="button" class="today-toggle" data-period-toggle="${cadence}">
+        ${shown ? "▾" : "▸"} ${heading} <span class="hint">${open ? `${open} to go` : "all done"}</span>
+      </button>
+      ${shown ? `<div class="rol-checklist">${items.map((it) => periodItemHtml(it.p, it.status, todayStr)).join("")}</div>` : ""}
+    `;
+  });
+
   const el = document.getElementById("todayHabits");
   el.innerHTML = html;
+  el.querySelectorAll("[data-period-toggle]").forEach((btn) => btn.addEventListener("click", () => {
+    todayShowPeriodHabits[btn.dataset.periodToggle] = !todayShowPeriodHabits[btn.dataset.periodToggle];
+    renderTodayHabits(new Date(), todayLocalStr());
+  }));
 
   wireHabitItems(el, todayLocalStr, async () => {
     await loadTodayData();

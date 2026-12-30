@@ -43,6 +43,7 @@ function activateTab(key) {
       loadSpiritualData();
     }
     if (currentGsdSubtab === "alerts") openAlertsTab();
+    if (currentGsdSubtab === "okrs") loadOkrData();
   }
   if (key === "connections" && !connectionsLoaded) {
     connectionsLoaded = true;
@@ -105,9 +106,10 @@ CONNECTIONS_SUBTABS.forEach((t) => {
   document.getElementById(t.btnId).addEventListener("click", () => activateConnectionsSubtab(t.key));
 });
 
-// ---------- GSD sub-tabs (Habits + Alerts) ----------
+// ---------- GSD sub-tabs (Habits + OKRs + Alerts) ----------
 const GSD_SUBTABS = [
   { key: "habits", btnId: "habitsSubtabBtn", contentId: "gsdHabits" },
+  { key: "okrs", btnId: "okrsSubtabBtn", contentId: "gsdOkrs" },
   { key: "alerts", btnId: "alertsSubtabBtn", contentId: "gsdAlerts" },
 ];
 
@@ -120,6 +122,7 @@ function activateGsdSubtab(key) {
   currentGsdSubtab = key;
   // Re-fetch on each visit — alerts also change from Today and from Claude.
   if (key === "alerts" && changed) openAlertsTab();
+  if (key === "okrs" && changed) loadOkrData();
   updateUrlHash();
 }
 
