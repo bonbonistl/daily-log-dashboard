@@ -171,7 +171,7 @@ function alertCalItemHtml(a) {
   const late = !a.done_at && a.due_date && a.due_date < todayLocalStr();
   const link = a.link ? `<a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
   const meta = [late ? `<span class="alert-late">Overdue</span>` : "", a.category ? escHtml(a.category) : "", link].filter(Boolean).join(" · ");
-  return `<div class="alerts-cal-item ${escHtml(alertCalClass(a))}">
+  return `<div class="alerts-cal-item ${escHtml(alertCalClass(a))}"${a.done_at ? "" : ` data-alert-drag="${a.id}"`}>
     <div class="alerts-cal-item-text">
       <button type="button" class="link-btn alerts-cal-item-title" data-alert-edit="${a.id}" title="Edit">${escHtml(a.title)}</button>
       ${meta ? `<div class="alert-meta">${meta}</div>` : ""}
@@ -187,7 +187,7 @@ function alertsWeekHtml(start) {
   return `<div class="alerts-week">${days.map((day) => {
     const items = alertsOnDay(day);
     const d = alertsCalParse(day);
-    return `<section class="alerts-week-day${day === todayLocalStr() ? " is-today" : ""}">
+    return `<section class="alerts-week-day${day === todayLocalStr() ? " is-today" : ""}" data-alerts-drop="${day}">
       <h4>${d.toLocaleDateString([], { weekday: "short" })} <span>${d.toLocaleDateString([], { month: "short", day: "numeric" })}</span></h4>
       ${items.map(alertCalItemHtml).join("") || `<div class="hint alerts-week-empty">—</div>`}
     </section>`;
@@ -209,8 +209,8 @@ function alertsMonthHtml(selected) {
     const cls = [day.slice(0, 7) !== month && "is-outside", day === todayLocalStr() && "is-today", day === selected && "is-selected"].filter(Boolean).join(" ");
     const label = alertsCalParse(day).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
     // Titles on a wide screen, dots on a phone (style.css shows one or the other).
-    const chips = items.slice(0, 3).map((a) => `<span class="alerts-month-chip ${escHtml(alertCalClass(a))}">${escHtml(a.title)}</span>`).join("");
-    return `<button type="button" class="alerts-month-day ${cls}" data-alerts-day="${day}" aria-pressed="${day === selected}" aria-label="${label}, ${open} open, ${items.length - open} done">
+    const chips = items.slice(0, 3).map((a) => `<span class="alerts-month-chip ${escHtml(alertCalClass(a))}"${a.done_at ? "" : ` data-alert-drag="${a.id}"`}>${escHtml(a.title)}</span>`).join("");
+    return `<button type="button" class="alerts-month-day ${cls}" data-alerts-day="${day}" data-alerts-drop="${day}" aria-pressed="${day === selected}" aria-label="${label}, ${open} open, ${items.length - open} done">
       <span class="alerts-month-num">${Number(day.slice(8))}</span>${chips}
       ${items.length > 3 ? `<span class="alerts-month-more">+${items.length - 3}<span class="alerts-month-more-word"> more</span></span>` : ""}
     </button>`;
@@ -246,6 +246,104 @@ function renderAlertsCalendar() {
     body.querySelector(`[data-alerts-day="${alertsCalDate}"]`).focus({ preventScroll: true });
   }));
 }
+
+// ---------- drag an alert to another day ----------
+// Pointer events rather than HTML drag-and-drop, which phones don't support reliably.
+// A mouse drags right away; a finger presses and holds first, so swiping still scrolls.
+const ALERT_DRAG_HOLD_MS = 350;
+const ALERT_DRAG_SLOP = 6; // px of movement before a press counts as a drag (mouse) or scroll (touch)
+let alertDrag = null; // { id, pointerId, el, x, y, touch, active, timer, ghost, target, scrollFrame }
+
+async function moveAlertToDay(id, day) {
+  const row = alertsRows.find((a) => a.id === id);
+  if (!row || row.due_date === day) return;
+  const original = row.due_date;
+  const show = (due) => {
+    row.due_date = due;
+    if (alertsEditingId === id) document.getElementById("alertDueInput").value = due || "";
+    renderAlertsTable();
+  };
+  show(day);
+  const { error } = await sb.from("alerts").update({ due_date: day }).eq("id", id);
+  if (error) {
+    if (row.due_date === day) show(original);
+    alert("Couldn't move the alert: " + error.message);
+  }
+}
+
+function startAlertDrag() {
+  const d = alertDrag;
+  d.active = true;
+  d.ghost = document.createElement("div");
+  d.ghost.className = "alerts-drag-ghost";
+  d.ghost.textContent = alertsRows.find((a) => a.id === d.id)?.title || "";
+  document.body.append(d.ghost);
+  d.el.classList.add("is-dragging");
+  document.body.classList.add("alerts-dragging");
+  updateAlertDrag();
+  // Near the top or bottom of the screen, scroll so off-screen days can be reached.
+  const step = () => {
+    if (alertDrag !== d) return;
+    const dy = d.y < 60 ? -10 : d.y > window.innerHeight - 60 ? 10 : 0;
+    if (dy) { window.scrollBy(0, dy); updateAlertDrag(); }
+    d.scrollFrame = requestAnimationFrame(step);
+  };
+  d.scrollFrame = requestAnimationFrame(step);
+}
+
+function updateAlertDrag() {
+  const d = alertDrag;
+  d.ghost.style.transform = `translate(${d.x}px, ${d.y}px) translate(-50%, -120%)`;
+  const target = document.elementFromPoint(d.x, d.y)?.closest("[data-alerts-drop]") || null;
+  if (target === d.target) return;
+  d.target?.classList.remove("is-drop-target");
+  target?.classList.add("is-drop-target");
+  d.target = target;
+}
+
+function endAlertDrag(drop) {
+  const d = alertDrag;
+  if (!d) return;
+  alertDrag = null;
+  clearTimeout(d.timer);
+  if (!d.active) return;
+  cancelAnimationFrame(d.scrollFrame);
+  d.ghost.remove();
+  d.el.classList.remove("is-dragging");
+  d.target?.classList.remove("is-drop-target");
+  document.body.classList.remove("alerts-dragging");
+  // Letting go also fires a click, which would open the editor or select the day.
+  const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+  document.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 50);
+  if (drop && d.target) moveAlertToDay(d.id, d.target.dataset.alertsDrop);
+}
+
+document.getElementById("alertsCalBody").addEventListener("pointerdown", (e) => {
+  const el = e.target.closest("[data-alert-drag]");
+  if (!el || alertDrag || e.button !== 0 || !e.isPrimary || e.target.closest("a, [data-alert-finish]")) return;
+  const touch = e.pointerType !== "mouse";
+  alertDrag = { id: Number(el.dataset.alertDrag), pointerId: e.pointerId, el, x: e.clientX, y: e.clientY, touch, active: false, target: null };
+  if (touch) alertDrag.timer = setTimeout(startAlertDrag, ALERT_DRAG_HOLD_MS);
+});
+document.addEventListener("pointermove", (e) => {
+  const d = alertDrag;
+  if (!d || e.pointerId !== d.pointerId) return;
+  if (!d.active) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < ALERT_DRAG_SLOP) return;
+    if (d.touch) { endAlertDrag(false); return; } // moved before the hold finished: a scroll
+  }
+  d.x = e.clientX;
+  d.y = e.clientY;
+  if (d.active) updateAlertDrag();
+  else startAlertDrag();
+});
+document.addEventListener("pointerup", (e) => { if (e.pointerId === alertDrag?.pointerId) endAlertDrag(true); });
+document.addEventListener("pointercancel", (e) => { if (e.pointerId === alertDrag?.pointerId) endAlertDrag(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") endAlertDrag(false); });
+// While a finger is dragging, keep the page from scrolling and the long-press menu from opening.
+document.addEventListener("touchmove", (e) => { if (alertDrag?.active) e.preventDefault(); }, { passive: false });
+document.addEventListener("contextmenu", (e) => { if (alertDrag?.touch) e.preventDefault(); });
 
 function moveAlertsCalendar(dir) {
   if (alertsView === "week") {
