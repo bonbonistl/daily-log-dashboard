@@ -9,7 +9,7 @@ let strMovementId = null; // movement whose history is showing
 let strLoaded = false;
 
 const STR_PATTERNS = ["Squat", "Hinge", "Lunge", "Push", "Pull", "Core", "Other"];
-const STR_WEIGHT_TYPES = { total: "Total weight", each: "Per dumbbell (×2)", bodyweight: "Bodyweight" };
+const STR_WEIGHT_TYPES = { each: "Two dumbbells (×2)", total: "One dumbbell", bodyweight: "Bodyweight" };
 const strNum = (n) => Math.round(n).toLocaleString();
 const strPlural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -134,7 +134,7 @@ function strMovementOptions(excludeIds) {
 function strMovementCardHtml(w, movementId) {
   const m = strMovement(movementId);
   const previous = strPreviousSets(w, movementId);
-  const weightLabel = { total: "Weight (lb)", each: "Each dumbbell (lb)", bodyweight: "Added weight (lb)" }[m.weight_type];
+  const weightLabel = { total: "Dumbbell (lb)", each: "Each dumbbell (lb)", bodyweight: "Added weight (lb)" }[m.weight_type];
   return `
     <div class="str-movement">
       <div class="str-movement-head">
