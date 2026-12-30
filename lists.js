@@ -22,7 +22,7 @@ const LIST_TYPES = [
   { key: "generic", label: "Generic", emoji: "📋", done: "Done", todo: "to go", fields: [] },
   { key: "articles", label: "Articles", emoji: "📰", done: "Read", todo: "to read",
     fields: [{ key: "source", label: "Source / author" }, { key: "topic", label: "Topic" }] },
-  { key: "books", label: "Books", emoji: "📚", done: "Read", todo: "to read", doing: "Reading",
+  { key: "books", label: "Books", emoji: "📚", done: "Read", todo: "to read", doing: "Reading", have: "Have, unread",
     fields: [{ key: "author", label: "Author", prefix: "by " }, { key: "format", label: "Format", options: ["Print", "Kindle", "Audiobook", "Library"] }, { key: "rec", label: "Recommended by", prefix: "rec. by " }] },
   { key: "music", label: "Music", emoji: "🎵", done: "Listened", todo: "to hear",
     fields: [{ key: "artist", label: "Artist", prefix: "by " }, { key: "kind", label: "Album / song", options: ["Album", "Song", "EP", "Playlist", "Artist"] }, { key: "rec", label: "Recommended by", prefix: "rec. by " }] },
@@ -70,12 +70,15 @@ function listDetailsLine(type, details) {
   const d = details || {};
   return type.fields.filter((f) => d[f.key]).map((f) => escList((f.prefix || "") + d[f.key])).join(" · ");
 }
-// Types with a `doing` word (books) have three states instead of a checkbox: to do, doing, done.
-// "Doing" is details.status = "doing"; details.started is a YYYY-MM-DD date; the finish date is done_at.
-const listStatusOf = (i) => (i.done ? "done" : (i.details || {}).status === "doing" ? "doing" : "todo");
+// Types with a `doing` word (books) have a status menu instead of a checkbox: to do, have (own it, not
+// started), doing, done. "Have" and "doing" are kept in details.status; details.started is a YYYY-MM-DD date; the finish date is done_at.
+const listStatusOf = (i) => {
+  const st = (i.details || {}).status;
+  return i.done ? "done" : st === "doing" || st === "have" ? st : "todo";
+};
 function listStatusOptionsHtml(type, cur) {
   const todo = type.todo.charAt(0).toUpperCase() + type.todo.slice(1);
-  return [["todo", todo], ["doing", type.doing], ["done", type.done]]
+  return [["todo", todo], ["have", type.have], ["doing", type.doing], ["done", type.done]]
     .map(([k, label]) => `<option value="${k}"${k === cur ? " selected" : ""}>${escList(label)}</option>`).join("");
 }
 function listsDateInputValue(iso) {
@@ -88,7 +91,7 @@ function listStatusFieldsHtml(type, i) {
   const started = (i && (i.details || {}).started) || "";
   const finished = i && i.done && i.done_at ? listsDateInputValue(i.done_at) : "";
   return `<label class="lists-status-field">Status <select class="lists-status-select">${listStatusOptionsHtml(type, st)}</select></label>
-    <label class="lists-status-field${st === "todo" ? " hidden" : ""}">Started <input type="date" class="lists-started" value="${escList(started)}" /></label>
+    <label class="lists-status-field${st === "doing" || st === "done" ? "" : " hidden"}">Started <input type="date" class="lists-started" value="${escList(started)}" /></label>
     <label class="lists-status-field${st === "done" ? "" : " hidden"}">Finished <input type="date" class="lists-finished" value="${finished}" /></label>`;
 }
 // Show the dates that fit the chosen status, filling in today for a new start or finish.
@@ -97,7 +100,7 @@ function listsSyncStatusFields(root, fillToday) {
   if (!sel) return;
   const started = root.querySelector(".lists-started");
   const finished = root.querySelector(".lists-finished");
-  started.parentElement.classList.toggle("hidden", sel.value === "todo");
+  started.parentElement.classList.toggle("hidden", sel.value !== "doing" && sel.value !== "done");
   finished.parentElement.classList.toggle("hidden", sel.value !== "done");
   if (fillToday && sel.value === "doing" && !started.value) started.value = listsDateInputValue();
   if (fillToday && sel.value === "done" && !finished.value) finished.value = listsDateInputValue();
@@ -109,8 +112,8 @@ function listApplyStatusFields(root, patch) {
   const started = root.querySelector(".lists-started").value;
   patch.done = sel.value === "done";
   patch.done_at = patch.done ? listsDateToIso(root.querySelector(".lists-finished").value) : null;
-  if (sel.value === "doing") patch.details.status = "doing"; else delete patch.details.status;
-  if (started && sel.value !== "todo") patch.details.started = started; else delete patch.details.started;
+  if (sel.value === "doing" || sel.value === "have") patch.details.status = sel.value; else delete patch.details.status;
+  if (started && (sel.value === "doing" || sel.value === "done")) patch.details.started = started; else delete patch.details.started;
   return patch;
 }
 const LISTS_SHOW_DONE_KEY = "lists.showDone";
@@ -256,16 +259,18 @@ function renderListMain() {
   const doneCount = all.filter((i) => i.done).length;
   let items = all.filter((i) => showDone || !i.done);
   if (q) items = items.filter((i) => [i.title, i.notes, i.url, ...Object.values(i.details || {})].some((v) => String(v || "").toLowerCase().includes(q)));
-  // In progress first, then to-do (newest on top), then done (most recently done on top).
-  const rank = (i) => (i.done ? 2 : type.doing && listStatusOf(i) === "doing" ? 0 : 1);
+  // In progress first, then owned but unread, then to-do (newest on top), then done (most recently done on top).
+  const rank = (i) => (type.doing ? { doing: 0, have: 1, todo: 2, done: 3 }[listStatusOf(i)] : i.done ? 3 : 2);
   const doingCount = all.filter((i) => rank(i) === 0).length;
+  const haveCount = all.filter((i) => rank(i) === 1).length;
   items.sort((a, b) =>
     (rank(a) - rank(b)) ||
     (a.done ? String(b.done_at || "").localeCompare(String(a.done_at || "")) : String(b.created_at).localeCompare(String(a.created_at))));
 
   document.getElementById("listsCount").textContent =
     (doingCount ? `${doingCount} ${type.doing.toLowerCase()} · ` : "") +
-    `${all.length - doneCount - doingCount} ${type.todo} · ${doneCount} ${type.done.toLowerCase()}` + (q ? ` · showing ${items.length}` : "");
+    (haveCount ? `${haveCount} ${type.have.toLowerCase()} · ` : "") +
+    `${all.length - doneCount - doingCount - haveCount} ${type.todo} · ${doneCount} ${type.done.toLowerCase()}` + (q ? ` · showing ${items.length}` : "");
 
   const ul = document.getElementById("listsItems");
   if (!items.length) {
@@ -320,7 +325,7 @@ function listsShortDate(iso) {
 function listItemDatesHtml(i, type) {
   const parts = [];
   if (i.created_at) parts.push(`Added ${listsShortDate(i.created_at)}`);
-  const started = type.doing && listStatusOf(i) !== "todo" && (i.details || {}).started;
+  const started = type.doing && ["doing", "done"].includes(listStatusOf(i)) && (i.details || {}).started;
   if (started) parts.push(`Started ${listsShortDate(started + "T12:00:00")}`);
   if (i.done && i.done_at) parts.push(`${type.done === "Been" ? "Visited" : type.done} ${listsShortDate(i.done_at)}`);
   return parts.length ? `<div class="lists-item-dates">${parts.join(" · ")}</div>` : "";
@@ -521,8 +526,8 @@ document.getElementById("listsItems").addEventListener("change", async (e) => {
       details.status = "doing";
       if (!details.started) details.started = listsDateInputValue();
     } else {
-      delete details.status;
-      if (status === "todo") delete details.started;
+      if (status === "have") details.status = "have"; else delete details.status;
+      if (status !== "done") delete details.started;
     }
     const patch = { details, done: status === "done", done_at: status === "done" ? new Date().toISOString() : null };
     const { error } = await sb.from("list_items").update(patch).eq("id", item.id);

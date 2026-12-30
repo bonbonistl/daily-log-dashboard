@@ -2908,7 +2908,7 @@ a.lists-item-title:hover { text-decoration: underline; }
 .lists-add-details > * { flex: 1 1 140px; }
 .lists-edit-details { display: flex; gap: 6px; flex-wrap: wrap; }
 .lists-edit-details > * { flex: 1 1 140px; min-width: 0; }
-.lists-item-status { flex-shrink: 0; width: 88px; padding: 3px 4px; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--panel-border); border-radius: 6px; cursor: pointer; }
+.lists-item-status { flex-shrink: 0; width: 112px; padding: 3px 4px; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--panel-border); border-radius: 6px; cursor: pointer; }
 .lists-item-status.is-doing { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 .lists-status-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .lists-status-field.hidden { display: none; }
