@@ -981,7 +981,7 @@ function renderTodayHealth(todayStr) {
   const { logRows, planRows } = todayData;
   const today = logRows.filter((r) => r.log_date === todayStr);
 
-  let cal = 0, prot = 0, hasCal = false, missing = 0, foodCount = 0;
+  let cal = 0, prot = 0, fiber = 0, hasFiber = false, missingFiber = 0, hasCal = false, missing = 0, foodCount = 0;
   let exCal = 0, exMin = 0, exCount = 0, waterOz = 0;
   today.forEach((r) => {
     const v = categoryValue(r, r.details || "");
@@ -990,6 +990,7 @@ function renderTodayHealth(todayStr) {
       if (r.calories == null && r.est_calories == null) missing++;
       if (v.cal != null) { cal += v.cal; hasCal = true; }
       if (v.prot != null) prot += v.prot;
+      if (v.fiber != null) { fiber += v.fiber; hasFiber = true; } else missingFiber++;
     } else if (r.category === "Exercise") {
       exCount++;
       if (v.cal != null) exCal += v.cal;
@@ -1006,11 +1007,13 @@ function renderTodayHealth(todayStr) {
   const pending = planRows.filter((p) => !p.logged_daily_log_id);
   const pendingCal = pending.reduce((s, p) => s + (numOrNull(p.est_calories) || 0), 0);
   const pendingProt = pending.reduce((s, p) => s + (numOrNull(p.est_protein_g) || 0), 0);
+  const pendingFiber = pending.reduce((s, p) => s + (numOrNull(p.est_fiber_g) || 0), 0);
 
   const cards = [
     { label: "Calories in", value: hasCal ? Math.round(cal) : "—", sub: missing ? `${missing} not yet estimated` : `${foodCount} food log${foodCount === 1 ? "" : "s"}`, cls: missing ? "warn" : "" },
     { label: "Net calories", value: hasCal ? Math.round(cal - exCal) : "—", sub: `${Math.round(exCal)} burned` },
     { label: "Protein", value: prot ? Math.round(prot) + " g" : "—", sub: pending.length ? `+${Math.round(pendingProt)} g planned` : "AI estimate" },
+    { label: "Fiber", value: hasFiber ? Math.round(fiber) + " g" : "—", sub: missingFiber ? `${missingFiber} not yet estimated` : pending.length ? `+${Math.round(pendingFiber)} g planned` : "AI estimate", cls: missingFiber ? "warn" : "" },
     { label: "Exercise", value: exMin ? Math.round(exMin) + " min" : "—", sub: exCount ? `${exCount} session${exCount === 1 ? "" : "s"}` : "not logged yet", cls: exCount ? "" : "warn" },
     { label: "Water", value: waterOz ? waterOz + " oz" : "—", sub: waterOz ? "logged today" : "not logged yet" },
     {
@@ -1032,13 +1035,13 @@ function renderTodayHealth(todayStr) {
   const order = (p) => PLAN_TIME_SLOTS.indexOf(p.time_of_day);
   const plan = [...planRows].sort((a, b) => order(a) - order(b) || a.id - b.id);
   planEl.innerHTML = plan.length ? `
-    <div class="today-subhead">Food plan <span class="hint">${pending.length ? `~${Math.round(pendingCal)} cal · ${Math.round(pendingProt)} g protein left` : "all eaten"}</span></div>
+    <div class="today-subhead">Food plan <span class="hint">${pending.length ? `~${Math.round(pendingCal)} cal · ${Math.round(pendingProt)} g protein · ${Math.round(pendingFiber)} g fiber left` : "all eaten"}</span></div>
     <div class="rol-checklist">
       ${plan.map((p) => `
         <label class="rol-item ${p.logged_daily_log_id ? "done" : ""}" data-id="${p.id}">
           <input type="checkbox" ${p.logged_daily_log_id ? "checked" : ""} />
           <span>${escHtml(p.item)}
-            <span class="plan-item-macro">${Math.round(numOrNull(p.est_calories) || 0)} cal · ${Math.round(numOrNull(p.est_protein_g) || 0)} g protein</span>
+            <span class="plan-item-macro">${Math.round(numOrNull(p.est_calories) || 0)} cal · ${Math.round(numOrNull(p.est_protein_g) || 0)} g protein${p.est_fiber_g != null ? ` · ${Math.round(numOrNull(p.est_fiber_g))} g fiber` : ""}</span>
           </span>
           <span class="today-item-tag">${escHtml(p.time_of_day)}</span>
         </label>

@@ -147,6 +147,7 @@ function renderChart(id, config) {
 const CHART_COLORS = {
   cal: "#f6ad55",
   protein: "#63b3ed",
+  fiber: "#48bb78",
   water: "#4fd1c5",
   duration: "#4fd1c5",
   avgHr: "#63b3ed",
@@ -229,6 +230,7 @@ function render(rows) {
   allDays.forEach((d) => {
     perDay[d] = {
       foodCount: 0, foodCal: 0, foodCalDays: false, foodProtein: 0, foodProteinDays: false,
+      foodFiber: 0, foodFiberDays: false, foodMissingFiber: 0,
       waterCount: 0, waterOz: 0,
       exCount: 0, exCal: 0, exMin: 0, exAvgHrSum: 0, exAvgHrN: 0, exMaxHr: null,
       weight: null,
@@ -269,6 +271,10 @@ function render(rows) {
       const prot = numOrNull(r.protein_g) ?? numOrNull(r.est_protein_g) ?? parseProteinG(text);
       if (cal != null) { day.foodCal += cal; day.foodCalDays = true; foodEntriesWithCal++; }
       if (prot != null) { day.foodProtein += prot; day.foodProteinDays = true; foodEntriesWithProtein++; }
+      // Fiber only ever comes from the AI estimate (null = not estimated yet, 0 = none).
+      const fiber = numOrNull(r.est_fiber_g);
+      if (fiber != null) { day.foodFiber += fiber; day.foodFiberDays = true; }
+      else day.foodMissingFiber++;
     } else if (r.category === "Water") {
       day.waterCount++;
       const oz = parseOz(text);
@@ -338,6 +344,7 @@ function renderToday(perDay, todayStr, lastFoodOverall) {
     { label: "Calories in (gross)", value: t.foodCalDays ? Math.round(t.foodCal) : "—", sub: calSub, cls: t.foodMissingEstimate ? "warn" : "" },
     { label: "Net calories", value: netCal != null ? Math.round(netCal) : "—", sub: netCal != null ? `${Math.round(t.foodCal)} in − ${Math.round(t.exCal)} burned` : "no food logged yet" },
     { label: "Protein so far", value: t.foodProteinDays ? Math.round(t.foodProtein) + " g" : "—", sub: "AI estimate", cls: t.foodMissingEstimate ? "warn" : "" },
+    { label: "Fiber so far", value: t.foodFiberDays ? Math.round(t.foodFiber) + " g" : "—", sub: t.foodMissingFiber ? `${t.foodMissingFiber} not yet estimated` : "AI estimate", cls: t.foodMissingFiber ? "warn" : "" },
     { label: "Water", value: t.waterOz ? t.waterOz + " oz" : "—", sub: t.waterCount ? `${t.waterCount} log${t.waterCount === 1 ? "" : "s"}` : "not logged yet" },
     { label: "Exercise", value: t.exMin ? Math.round(t.exMin) + " min" : "—", sub: t.exCount ? `${t.exCount} session${t.exCount === 1 ? "" : "s"}` : "not logged yet" },
   ];
@@ -448,6 +455,9 @@ function renderSummaryCards(perDay, allDays, weightPoints, foodStats) {
   const totalCal = allDays.reduce((s, d) => s + perDay[d].foodCal, 0);
   const totalProtein = allDays.reduce((s, d) => s + perDay[d].foodProtein, 0);
   const missingEstimates = allDays.reduce((s, d) => s + perDay[d].foodMissingEstimate, 0);
+  const totalFiber = allDays.reduce((s, d) => s + perDay[d].foodFiber, 0);
+  const missingFiber = allDays.reduce((s, d) => s + perDay[d].foodMissingFiber, 0);
+  const daysWithFiber = allDays.filter((d) => perDay[d].foodFiberDays).length;
   const estimateSub = missingEstimates
     ? `${missingEstimates} entries not yet estimated — total is low`
     : "AI estimate from your notes";
@@ -464,6 +474,11 @@ function renderSummaryCards(perDay, allDays, weightPoints, foodStats) {
     {
       label: "Avg protein / day", value: daysWithFood ? Math.round(totalProtein / daysWithFood) + " g" : "—",
       sub: estimateSub, cls: missingEstimates ? "warn" : "",
+    },
+    {
+      label: "Avg fiber / day", value: daysWithFiber ? Math.round(totalFiber / daysWithFiber) + " g" : "—",
+      sub: missingFiber ? `${missingFiber} entries not yet estimated — total is low` : "AI estimate from your notes",
+      cls: missingFiber ? "warn" : "",
     },
     {
       label: "Avg water / day", value: daysWithWater ? Math.round(totalWaterOz / elapsedDays.length) + " oz" : "—",
@@ -546,6 +561,7 @@ function renderNutritionChart(perDay, allDays) {
       datasets: [
         { label: "Calories (AI estimate)", data: allDays.map((d) => perDay[d].foodCal || null), backgroundColor: CHART_COLORS.cal, yAxisID: "y" },
         { label: "Protein g (AI estimate)", data: allDays.map((d) => perDay[d].foodProtein || null), backgroundColor: CHART_COLORS.protein, yAxisID: "y1", type: "line", tension: 0.3 },
+        { label: "Fiber g (AI estimate)", data: allDays.map((d) => (perDay[d].foodFiberDays ? Math.round(perDay[d].foodFiber * 10) / 10 : null)), backgroundColor: CHART_COLORS.fiber, borderColor: CHART_COLORS.fiber, yAxisID: "y1", type: "line", tension: 0.3 },
       ],
     },
     options: {
@@ -553,7 +569,7 @@ function renderNutritionChart(perDay, allDays) {
       interaction: { mode: "index", intersect: false },
       scales: {
         y: { position: "left", title: { display: true, text: "calories" }, ticks: { color: "#8b98a9" }, grid: { color: "#2a3341" } },
-        y1: { position: "right", title: { display: true, text: "protein (g)" }, ticks: { color: "#8b98a9" }, grid: { display: false } },
+        y1: { position: "right", title: { display: true, text: "protein / fiber (g)" }, ticks: { color: "#8b98a9" }, grid: { display: false } },
         x: { ticks: { color: "#8b98a9", maxRotation: 60, minRotation: 60 }, grid: { display: false } },
       },
       plugins: { legend: { labels: { color: "#e8edf3" } } },
@@ -639,7 +655,7 @@ function categoryValue(r, text) {
   if (r.category === "Food & Drink") {
     const cal = numOrNull(r.calories) ?? numOrNull(r.est_calories) ?? parseCalories(text);
     const prot = numOrNull(r.protein_g) ?? numOrNull(r.est_protein_g) ?? parseProteinG(text);
-    return { cal, prot, isDrink: isDrinkOnly(text) };
+    return { cal, prot, fiber: numOrNull(r.est_fiber_g), isDrink: isDrinkOnly(text) };
   }
   if (r.category === "Exercise") {
     const calRaw = numOrNull(r.calories) ?? parseCalories(text);
@@ -663,7 +679,7 @@ function renderJournal() {
     : "";
   document.getElementById("journalTitle").textContent = `Journal — ${dateLabel}`;
 
-  let totalCal = 0, totalProt = 0;
+  let totalCal = 0, totalProt = 0, totalFiber = 0;
   const itemsHtml = todayRows.map((r) => {
     const text = r.details || "";
     const v = categoryValue(r, text);
@@ -672,9 +688,11 @@ function renderJournal() {
     if (r.category === "Food & Drink") {
       if (v.cal != null) totalCal += v.cal;
       if (v.prot != null) totalProt += v.prot;
+      if (v.fiber != null) totalFiber += v.fiber;
       const parts = [];
       if (v.cal != null) parts.push(`${Math.round(v.cal)} cal`);
       if (v.prot != null) parts.push(`${Math.round(v.prot)} g protein`);
+      if (v.fiber != null) parts.push(`${Math.round(v.fiber)} g fiber`);
       if (!parts.length) parts.push("no estimate yet");
       macrosHtml = `<div class="macros ${v.isDrink ? "drink" : ""}">${parts.join(" · ")}</div>`;
     } else if (r.category === "Exercise") {
@@ -703,6 +721,7 @@ function renderJournal() {
   document.getElementById("journalSummary").innerHTML = todayRows.length ? `
     <div><strong>${Math.round(totalCal)}</strong>calories</div>
     <div><strong>${Math.round(totalProt)} g</strong>protein</div>
+    <div><strong>${Math.round(totalFiber)} g</strong>fiber</div>
     <div><strong>${todayRows.length}</strong>entries</div>
   ` : "";
 

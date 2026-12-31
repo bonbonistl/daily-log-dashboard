@@ -23,7 +23,7 @@ async function renderFoodPlanDeepDive() {
       .order("id", { ascending: true }),
     // Real journal entries for the day, so the forecast reflects what you've actually
     // eaten (including anything logged outside the plan), not just checked-off plan items.
-    sb.from("daily_log").select("calories, protein_g, est_calories, est_protein_g, details")
+    sb.from("daily_log").select("calories, protein_g, est_calories, est_protein_g, est_fiber_g, details")
       .eq("log_date", planViewDate)
       .eq("category", "Food & Drink"),
     // Real exercise entries for the day, so the net-calorie forecast can subtract
@@ -63,6 +63,7 @@ function renderPlan() {
       const macros = [
         r.est_calories != null ? `~${Math.round(numOrNull(r.est_calories))} cal` : null,
         r.est_protein_g != null ? `${Math.round(numOrNull(r.est_protein_g))}g protein` : null,
+        r.est_fiber_g != null ? `${Math.round(numOrNull(r.est_fiber_g))}g fiber` : null,
       ].filter(Boolean).join(" · ");
       return `
       <div class="plan-item ${r.logged_daily_log_id ? "done" : ""}" data-id="${r.id}" data-logged-id="${r.logged_daily_log_id || ""}">
@@ -82,6 +83,7 @@ function renderPlan() {
           <input type="text" class="plan-add-item" placeholder="Add a food..." maxlength="200" required />
           <input type="number" class="plan-add-cal" placeholder="cal" min="0" step="1" required />
           <input type="number" class="plan-add-protein" placeholder="prot g" min="0" step="1" required />
+          <input type="number" class="plan-add-fiber" placeholder="fiber g" min="0" step="any" aria-label="Fiber grams (optional)" title="Optional" />
           <button type="submit">Add</button>
         </form>
         ${quickPlanHtml(slot)}
@@ -110,10 +112,12 @@ function renderPlanCards() {
 
   const actualCal = actualLogRows.reduce((s, r) => s + (numOrNull(r.calories) ?? numOrNull(r.est_calories) ?? parseCalories(r.details || "") ?? 0), 0);
   const actualProtein = actualLogRows.reduce((s, r) => s + (numOrNull(r.protein_g) ?? numOrNull(r.est_protein_g) ?? parseProteinG(r.details || "") ?? 0), 0);
+  const actualFiber = actualLogRows.reduce((s, r) => s + (numOrNull(r.est_fiber_g) || 0), 0);
 
   const remaining = planRows.filter((r) => !r.logged_daily_log_id);
   const remainingCal = remaining.reduce((s, r) => s + (numOrNull(r.est_calories) || 0), 0);
   const remainingProtein = remaining.reduce((s, r) => s + (numOrNull(r.est_protein_g) || 0), 0);
+  const remainingFiber = remaining.reduce((s, r) => s + (numOrNull(r.est_fiber_g) || 0), 0);
 
   const forecastCal = actualCal + remainingCal;
   const forecastProtein = actualProtein + remainingProtein;
@@ -137,6 +141,10 @@ function renderPlanCards() {
     {
       label: "Forecasted Protein", value: `${Math.round(forecastProtein)}g`,
       sub: `${Math.round(actualProtein)}g eaten so far + ${Math.round(remainingProtein)}g left on plan`,
+    },
+    {
+      label: "Forecasted Fiber", value: `${Math.round(actualFiber + remainingFiber)}g`,
+      sub: `${Math.round(actualFiber)}g eaten so far + ${Math.round(remainingFiber)}g left on plan`,
     },
   ].map((c) => `
     <div class="card">
@@ -171,12 +179,12 @@ async function setPlanItemLogged(item, logDate) {
     return updateError;
   }
   // Carry the plan's estimate over as the journal entry's own estimate (est_calories/
-  // est_protein_g), not the real calories/protein_g columns — those are reserved for
+  // est_protein_g/est_fiber_g), not the real calories/protein_g columns — those are reserved for
   // precise logged values, and a plan estimate is still just an estimate.
   const { data: inserted, error } = await sb.from("daily_log")
     .insert({
       log_date: logDate, log_time: nowTimeStr(), category: "Food & Drink", details: item.item,
-      est_calories: item.est_calories, est_protein_g: item.est_protein_g,
+      est_calories: item.est_calories, est_protein_g: item.est_protein_g, est_fiber_g: item.est_fiber_g,
     })
     .select().single();
   if (error) return error;
@@ -199,6 +207,7 @@ async function addPlanItem(form) {
   const item = itemInput.value.trim();
   const estCalories = calInput.value.trim();
   const estProteinG = proteinInput.value.trim();
+  const estFiberG = form.querySelector(".plan-add-fiber").value.trim(); // optional
   // Every plan item needs a calorie/protein estimate so the day's totals always add up —
   // enforced here (and by a NOT NULL constraint in the DB as a backstop).
   if (!item || estCalories === "" || estProteinG === "") {
@@ -209,6 +218,7 @@ async function addPlanItem(form) {
   const { error } = await sb.from("food_plan").insert({
     log_date: planViewDate, time_of_day: slot, item,
     est_calories: Number(estCalories), est_protein_g: Number(estProteinG),
+    est_fiber_g: estFiberG === "" ? null : Number(estFiberG),
   });
   if (error) { alert("Failed to add: " + error.message); return; }
   await renderFoodPlanDeepDive();

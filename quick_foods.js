@@ -39,7 +39,7 @@ function renderAllQuickFoods() {
 
 function quickFoodTitle(f) {
   return f.category === "Water" ? f.details
-    : `${f.details} — ${Math.round(f.est_calories)} cal · ${Math.round(f.est_protein_g)} g protein`;
+    : `${f.details} — ${Math.round(f.est_calories)} cal · ${Math.round(f.est_protein_g)} g protein${f.est_fiber_g != null ? ` · ${Math.round(f.est_fiber_g)} g fiber` : ""}`;
 }
 
 function quickFormHtml(f) {
@@ -55,6 +55,7 @@ function quickFormHtml(f) {
         </select>
         <input name="cal" type="number" min="0" step="any" placeholder="cal" aria-label="Calories" value="${f.est_calories ?? ""}" ${water ? "disabled" : "required"} />
         <input name="protein" type="number" min="0" step="any" placeholder="prot g" aria-label="Protein grams" value="${f.est_protein_g ?? ""}" ${water ? "disabled" : "required"} />
+        <input name="fiber" type="number" min="0" step="any" placeholder="fiber g" aria-label="Fiber grams (optional)" title="Optional" value="${f.est_fiber_g ?? ""}" ${water ? "disabled" : ""} />
         <button type="submit">${f.id ? "Save" : "Add"}</button>
         <button type="button" class="quick-cancel">Cancel</button>
       </div>
@@ -98,6 +99,7 @@ function renderQuickLog(hostId) {
   form.elements.category.addEventListener("change", () => {
     const water = form.elements.category.value === "Water";
     [form.elements.cal, form.elements.protein].forEach((i) => { i.disabled = water; i.required = !water; });
+    form.elements.fiber.disabled = water; // optional, so never required
   });
 }
 
@@ -121,7 +123,7 @@ async function quickLogFood(hostId, f, btn) {
   const st = quickLogState[hostId];
   const { data, error } = await sb.from("daily_log").insert({
     log_date: todayLocalStr(), log_time: nowTimeStr(), category: f.category, details: f.details,
-    est_calories: f.est_calories, est_protein_g: f.est_protein_g,
+    est_calories: f.est_calories, est_protein_g: f.est_protein_g, est_fiber_g: f.est_fiber_g,
   }).select("id").single();
   if (error) { btn.disabled = false; alert("Couldn't log that: " + error.message); return; }
   st.msg = `✓ Logged ${f.label} at ${nowTimeStr()}.`;
@@ -147,6 +149,7 @@ async function saveQuickFood(hostId, form) {
   const fields = {
     label: v.label.value.trim(), details: v.details.value.trim(), category: v.category.value,
     est_calories: water ? null : Number(v.cal.value), est_protein_g: water ? null : Number(v.protein.value),
+    est_fiber_g: water || v.fiber.value === "" ? null : Number(v.fiber.value),
   };
   if (!fields.label || !fields.details) return;
   const btn = form.querySelector("[type=submit]");
@@ -189,7 +192,7 @@ function wireJournalStars(rows) {
       // A short first guess at the name: "Coffee, 12oz (black)" → "Coffee"
       label: r.details.split(/\s*[(,—]/)[0].trim().slice(0, 60),
       details: r.details.trim().slice(0, 500), category: r.category,
-      est_calories: v.cal ?? null, est_protein_g: v.prot ?? null,
+      est_calories: v.cal ?? null, est_protein_g: v.prot ?? null, est_fiber_g: v.fiber ?? null,
     });
     document.getElementById("journalQuickLog").scrollIntoView({ behavior: "smooth", block: "start" });
   }));
@@ -199,7 +202,7 @@ function wireJournalStars(rows) {
 const planQuickOpen = new Set(); // slots showing their quick-add buttons
 
 function quickPlanHtml(slot) {
-  const foods = quickFoods.filter((f) => f.category !== "Water"); // the plan is calories/protein only
+  const foods = quickFoods.filter((f) => f.category !== "Water"); // the plan is food only
   if (!foods.length) return "";
   const open = planQuickOpen.has(slot);
   return `
@@ -222,7 +225,7 @@ function wireQuickPlan() {
       b.disabled = true;
       const { error } = await sb.from("food_plan").insert({
         log_date: planViewDate, time_of_day: slot, item: f.details,
-        est_calories: f.est_calories, est_protein_g: f.est_protein_g,
+        est_calories: f.est_calories, est_protein_g: f.est_protein_g, est_fiber_g: f.est_fiber_g,
       });
       if (error) { b.disabled = false; alert("Failed to add: " + error.message); return; }
       await renderFoodPlanDeepDive();

@@ -500,7 +500,8 @@ button:hover { border-color: var(--accent); }
 }
 .plan-add-form .plan-add-item { flex: 1; min-width: 120px; }
 .plan-add-form .plan-add-cal,
-.plan-add-form .plan-add-protein { width: 70px; }
+.plan-add-form .plan-add-protein,
+.plan-add-form .plan-add-fiber { width: 70px; }
 .plan-add-form button {
   background: var(--accent);
   border: none;
