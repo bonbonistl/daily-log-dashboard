@@ -3051,6 +3051,38 @@ a.lists-item-title:hover { text-decoration: underline; }
   .okr-form > input, .okr-head .okr-title-input, .okr-kr-edit input[type="text"] { flex-basis: 100%; }
 }
 
+/* ---------- Notes ---------- */
+#notesLoading { color: var(--muted); padding: 20px 0; text-align: center; }
+#notesView input[type="text"], #notesView textarea, #notesView select { font: inherit; font-size: 16px; padding: 6px 8px; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--panel-border); border-radius: 6px; }
+.note-form { display: flex; align-items: flex-start; gap: 8px; }
+.note-form input, .note-form textarea { flex: 1; }
+.note-form textarea { resize: vertical; }
+.note-index, .note-items { list-style: none; margin: 12px 0 0; padding: 0; }
+.note-index li + li, .note-items li + li { border-top: 1px solid var(--panel-border); }
+.note-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 12px 0; color: var(--text); text-decoration: none; }
+.note-link:hover .note-link-title { color: var(--accent); }
+.note-link-title { font-weight: 600; overflow-wrap: anywhere; }
+.note-link-sections { flex-basis: 100%; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.note-shared { font-size: 12px; color: var(--accent); }
+.note-back { display: inline-block; margin-bottom: 12px; font-size: 14px; color: var(--accent); text-decoration: none; }
+#notesView input.note-title, #notesView input.note-section-title { width: calc(100% + 8px); padding: 4px 8px; margin-left: -8px; border-color: transparent; background: transparent; font-weight: 600; }
+#notesView input.note-title { font-size: 22px; }
+#notesView input.note-section-title { flex: 1; font-size: 17px; }
+#notesView input.note-title:hover, #notesView input.note-title:focus, #notesView input.note-section-title:hover, #notesView input.note-section-title:focus { border-color: var(--panel-border); }
+.note-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.note-meta label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.note-section-head { display: flex; align-items: center; gap: 4px; }
+.note-quiet { border-color: transparent; background: none; color: var(--muted); font-size: 13px; flex-shrink: 0; }
+.note-danger { color: var(--danger); }
+.note-items { margin: 4px 0 10px; }
+.note-items li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; }
+.note-body { flex: 1; min-width: 0; padding-top: 4px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-body a { color: var(--accent); }
+.note-edit { flex: 1; min-width: 0; }
+.note-edit textarea { width: 100%; resize: vertical; }
+.note-edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+.note-edit-actions select { max-width: 200px; }
+
 /* ---------- Health -> Strength ---------- */
 #strStatus { color: var(--muted); padding: 20px 0; text-align: center; }
 #healthStrength .hint { font-size: 13px; color: var(--muted); }

@@ -45,6 +45,7 @@ function activateTab(key) {
     }
     if (currentGsdSubtab === "alerts") openAlertsTab();
     if (currentGsdSubtab === "okrs") loadOkrData();
+    if (currentGsdSubtab === "notes") loadNotesData();
   }
   if (key === "connections" && !connectionsLoaded) {
     connectionsLoaded = true;
@@ -111,10 +112,11 @@ CONNECTIONS_SUBTABS.forEach((t) => {
   document.getElementById(t.btnId).addEventListener("click", () => activateConnectionsSubtab(t.key));
 });
 
-// ---------- GSD sub-tabs (Habits + OKRs + Alerts) ----------
+// ---------- GSD sub-tabs (Habits + OKRs + Notes + Alerts) ----------
 const GSD_SUBTABS = [
   { key: "habits", btnId: "habitsSubtabBtn", contentId: "gsdHabits" },
   { key: "okrs", btnId: "okrsSubtabBtn", contentId: "gsdOkrs" },
+  { key: "notes", btnId: "notesSubtabBtn", contentId: "gsdNotes" },
   { key: "alerts", btnId: "alertsSubtabBtn", contentId: "gsdAlerts" },
 ];
 
@@ -128,6 +130,7 @@ function activateGsdSubtab(key) {
   // Re-fetch on each visit — alerts also change from Today and from Claude.
   if (key === "alerts" && changed) openAlertsTab();
   if (key === "okrs" && changed) loadOkrData();
+  if (key === "notes" && changed) loadNotesData();
   updateUrlHash();
 }
 
@@ -175,7 +178,7 @@ function updateUrlHash() {
   const sub =
     activeTop.key === "health" ? currentHealthSubtab :
     activeTop.key === "home" ? currentHomeSubtab :
-    activeTop.key === "gsd" ? currentGsdSubtab :
+    activeTop.key === "gsd" ? (currentGsdSubtab === "notes" && noteOpenId ? `notes/${noteOpenId}` : currentGsdSubtab) :
     activeTop.key === "connections" ? (currentConnectionsSubtab === "crm" && typeof crmView !== "undefined" && crmView === "christmas" ? "crm/christmas" : currentConnectionsSubtab) :
     activeTop.key === "lists" ? (typeof listsSelectedId !== "undefined" && listsSelectedId ? String(listsSelectedId) : null) :
     null;
@@ -194,6 +197,9 @@ function applyRouteFromHash() {
   let [topKey, subKey, viewKey] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   // Old links: the GSD tab used to be "Habits" at #spiritual.
   if (topKey === "spiritual") { topKey = "gsd"; subKey = "habits"; }
+
+  // Before activateTab, which rebuilds the hash and may re-render the open note.
+  if (topKey === "gsd" && subKey === "notes") noteOpenId = Number(viewKey) || null;
 
   const validTop = TOP_TABS.some((t) => t.key === topKey) ? topKey : "today";
   activateTab(validTop);

@@ -574,6 +574,7 @@
     <div class="subtabs">
       <button class="subtab-btn active" id="habitsSubtabBtn">Habits</button>
       <button class="subtab-btn" id="okrsSubtabBtn">OKRs</button>
+      <button class="subtab-btn" id="notesSubtabBtn">Notes</button>
       <button class="subtab-btn" id="alertsSubtabBtn">Alerts</button>
     </div>
 
@@ -634,6 +635,11 @@
       </section>
       <div id="okrLoading">Loading OKRs…</div>
       <div id="okrList"></div>
+    </div>
+
+    <div id="gsdNotes" class="subtab-content hidden">
+      <div id="notesLoading">Loading notes…</div>
+      <div id="notesView"></div>
     </div>
 
     <div id="gsdAlerts" class="subtab-content hidden">
@@ -1394,6 +1400,7 @@
   <script src="today.js"></script>
   <script src="alerts.js"></script>
   <script src="okrs.js"></script>
+  <script src="notes.js"></script>
   <script src="tabs.js"></script>
   <script src="auth.js"></script>
 </body>
