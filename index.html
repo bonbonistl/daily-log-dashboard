@@ -830,10 +830,18 @@
         <p class="hint drawer-hint">Click a name to fill in their business, contact info, location, and birthday.</p>
 
         <div class="table-filter-row">
-          <input type="text" id="peopleFilterInput" placeholder="Filter by name, business, title, or location…" />
+          <input type="text" id="peopleFilterInput" placeholder="Filter by name, tag, business, title, or location…" />
           <label class="table-filter-checkbox"><input type="checkbox" id="peopleNotCelebratedFilter" /> Not yet celebrated</label>
+          <button type="button" id="tagModeBtn" class="table-clear-btn" aria-expanded="false">🏷 Tag people</button>
         </div>
+        <div id="tagModeBar" class="tag-mode-bar hidden">
+          <label>Tag <input type="text" id="tagModeInput" list="personTagOptions" placeholder="e.g. Community Group" maxlength="60" autocomplete="off" /></label>
+          <span id="tagModeStatus" class="hint" role="status"></span>
+          <button type="button" id="tagModeDoneBtn" class="table-clear-btn">Done</button>
+        </div>
+        <datalist id="personTagOptions"></datalist>
         <div class="table-filter-row table-filter-advanced">
+          <select id="peopleTagFilter" aria-label="Tag"></select>
           <select id="peopleBusinessFilter"></select>
           <select id="peopleLocationFilter"></select>
           <select id="peopleBirthdayFilter">
@@ -1133,6 +1141,11 @@
       <button id="personDrawerCloseBtn" aria-label="Close">&times;</button>
     </div>
     <div id="personAddressCard" class="person-address-card hidden"></div>
+    <form id="personTagForm" class="person-tag-form">
+      <div id="personTagChips" class="person-tags"></div>
+      <input type="text" id="personTagInput" list="personTagOptions" placeholder="Add a tag, e.g. Community Group" aria-label="Add a tag" maxlength="60" autocomplete="off" />
+      <button type="submit">Add tag</button>
+    </form>
     <form id="personDetailsForm" class="detail-form">
       <label>Name
         <input type="text" id="personName" maxlength="200" required />

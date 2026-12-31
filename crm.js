@@ -38,6 +38,7 @@ async function loadCrmData() {
   crmBusinesses = businessesRes.data;
   fillPeopleFilterSelects();
   fillPrayerPeopleOptions();
+  fillTagOptions();
 
   document.getElementById("crmLoading").classList.add("hidden");
   document.getElementById("crmPanel").classList.remove("hidden");
@@ -168,7 +169,7 @@ const peopleTable = createTableControls({
   ],
   defaultSort: { key: "name", dir: 1 },
   defaultDir: (key) => (key === "added" || key === "links" ? -1 : 1),
-  controlIds: ["peopleFilterInput", "peopleNotCelebratedFilter", "peopleBusinessFilter", "peopleLocationFilter", "peopleBirthdayFilter", "peopleInfoFilter"],
+  controlIds: ["peopleFilterInput", "peopleNotCelebratedFilter", "peopleTagFilter", "peopleBusinessFilter", "peopleLocationFilter", "peopleBirthdayFilter", "peopleInfoFilter"],
   sortSelectId: "peopleSortSelect",
   sortDirId: "peopleSortDirBtn",
   clearBtnId: "peopleClearFiltersBtn",
@@ -222,6 +223,7 @@ function getVisiblePeople() {
   const val = (id) => document.getElementById(id).value;
   const filterText = val("peopleFilterInput").trim().toLowerCase();
   const notCelebratedOnly = document.getElementById("peopleNotCelebratedFilter").checked;
+  const tagFilter = val("peopleTagFilter");
   const businessFilter = val("peopleBusinessFilter");
   const locationFilter = val("peopleLocationFilter");
   const birthdayFilter = val("peopleBirthdayFilter");
@@ -229,6 +231,8 @@ function getVisiblePeople() {
 
   const filtered = people.filter((p) => {
     if (notCelebratedOnly && (!p.birthday || celebratedThisYear(p))) return false;
+    if (tagFilter === "none" && personTags(p).length) return false;
+    if (tagFilter.startsWith("t:") && !personTags(p).includes(tagFilter.slice(2))) return false;
     if (businessFilter === "none" && p.business_id) return false;
     if (businessFilter && businessFilter !== "none" && String(p.business_id) !== businessFilter) return false;
     if (locationFilter === "none" && personRegion(p)) return false;
@@ -237,7 +241,7 @@ function getVisiblePeople() {
     if (infoFilter && !infoFilter(p)) return false;
     if (!filterText) return true;
     const businessName = businessNameFor(p.business_id) || "";
-    const haystack = `${p.name} ${businessName} ${p.title || ""} ${personLocation(p)} ${p.email || ""} ${spouseOf(p)?.name || ""}`.toLowerCase();
+    const haystack = `${p.name} ${businessName} ${p.title || ""} ${personLocation(p)} ${p.email || ""} ${spouseOf(p)?.name || ""} ${personTags(p).join(" ")}`.toLowerCase();
     return haystack.includes(filterText);
   });
 
@@ -279,9 +283,11 @@ function renderPeopleTable() {
     return `
       <tr data-person-id="${p.id}">
         <td>
+          ${tagModeTag() ? `<input type="checkbox" class="person-tag-checkbox" aria-label="Tag ${escCrm(p.name)}" ${personTags(p).includes(tagModeTag()) ? "checked" : ""} />` : ""}
           <button type="button" class="job-company-name-btn">${p.name}</button>${p.christmas_card ? ` <span title="On the Christmas card list">🎄</span>` : ""}
           ${p.title ? `<div class="job-table-sub">${p.title}</div>` : ""}
           ${spouseOf(p) ? `<div class="job-table-sub person-spouse-sub">♥ ${escCrm(spouseOf(p).name)}</div>` : ""}
+          <div class="person-tags">${personTagChipsHtml(p)}</div>
         </td>
         <td>${businessName ? businessName : `<span class="job-table-empty">—</span>`}</td>
         <td>${location || `<span class="job-table-empty">—</span>`}</td>
@@ -328,6 +334,117 @@ async function updateCelebrated(checkbox) {
   delete checkbox.dataset.busy;
 }
 
+// ---------- tags ----------
+let tagModeOn = false; // "Tag people": tick people in the table to put one tag on them
+const personTags = (p) => p.tags || [];
+const allPersonTags = () => [...new Set(people.flatMap(personTags))].sort((a, b) => a.localeCompare(b));
+
+// Tidy a typed tag, reusing the existing spelling so "community group" joins "Community Group".
+function cleanTag(text) {
+  const tag = text.trim().replace(/\s+/g, " ");
+  return allPersonTags().find((t) => t.toLowerCase() === tag.toLowerCase()) || tag;
+}
+const tagModeTag = () => (tagModeOn ? cleanTag(document.getElementById("tagModeInput").value) : "");
+
+const personTagChipsHtml = (p) => personTags(p).map((t) =>
+  `<button type="button" class="person-tag" data-tag="${escAttrTT(t)}" title="Show everyone with this tag">${escHtmlTT(t)}</button>`).join("");
+
+function fillTagOptions() {
+  const tags = allPersonTags();
+  document.getElementById("personTagOptions").innerHTML = tags.map((t) => `<option value="${escAttrTT(t)}"></option>`).join("");
+  fillFilterSelect(document.getElementById("peopleTagFilter"), [
+    { value: "", label: "Any tag" },
+    { value: "none", label: "No tags" },
+    ...tags.map((t) => ({ value: "t:" + t, label: `${t} (${people.filter((p) => personTags(p).includes(t)).length})` })),
+  ]);
+}
+
+// Saves right away. Returns false (and puts the old tags back) if the save fails.
+async function setPersonTag(personId, tag, on) {
+  const person = personById(personId);
+  if (!person || !tag || personTags(person).includes(tag) === on) return true;
+  const before = personTags(person);
+  person.tags = on ? [...before, tag] : before.filter((t) => t !== tag);
+  const { error } = await sb.from("people").update({ tags: person.tags }).eq("id", person.id);
+  if (error) {
+    person.tags = before;
+    alert("Failed to save tag: " + error.message);
+  }
+  fillTagOptions();
+  return !error;
+}
+
+function renderPersonTags() {
+  const person = personById(openPersonId);
+  const el = document.getElementById("personTagChips");
+  el.innerHTML = !person ? "" : personTags(person).map((t) => `
+    <span class="person-tag">${escHtmlTT(t)}<button type="button" class="prayer-person-unlink" data-tag="${escAttrTT(t)}" aria-label="Remove tag ${escAttrTT(t)}">&times;</button></span>`).join("");
+}
+
+async function changeOpenPersonTag(tag, on) {
+  await setPersonTag(openPersonId, tag, on);
+  renderPersonTags();
+  renderPeopleTable();
+}
+
+document.getElementById("personTagForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = document.getElementById("personTagInput");
+  const tag = cleanTag(input.value);
+  input.value = "";
+  if (tag) changeOpenPersonTag(tag, true);
+});
+document.getElementById("personTagChips").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-tag]");
+  if (btn) changeOpenPersonTag(btn.dataset.tag, false);
+});
+
+function renderTagModeStatus() {
+  const tag = tagModeTag();
+  const n = people.filter((p) => personTags(p).includes(tag)).length;
+  document.getElementById("tagModeStatus").textContent = tag
+    ? `Tick people below to tag them. Saves right away. ${n} tagged.`
+    : "Type a new tag or pick one you already use.";
+}
+
+function setTagMode(on) {
+  tagModeOn = on;
+  document.getElementById("tagModeBar").classList.toggle("hidden", !on);
+  document.getElementById("tagModeBtn").setAttribute("aria-expanded", String(on));
+  const input = document.getElementById("tagModeInput");
+  if (on) {
+    // Start with the tag being filtered on, but show everyone so there are people to add.
+    const filter = document.getElementById("peopleTagFilter");
+    input.value = filter.value.startsWith("t:") ? filter.value.slice(2) : "";
+    filter.value = "";
+    input.focus();
+  }
+  renderTagModeStatus();
+  renderPeopleTable();
+}
+document.getElementById("tagModeBtn").addEventListener("click", () => setTagMode(!tagModeOn));
+document.getElementById("tagModeDoneBtn").addEventListener("click", () => setTagMode(false));
+document.getElementById("tagModeInput").addEventListener("input", () => { renderTagModeStatus(); renderPeopleTable(); });
+
+document.getElementById("peopleTableBody").addEventListener("click", (e) => {
+  const chip = e.target.closest(".person-tag");
+  if (!chip) return;
+  document.getElementById("peopleTagFilter").value = "t:" + chip.dataset.tag;
+  renderPeopleTable();
+});
+// Only this row is redrawn, so the list doesn't jump while ticking through it.
+document.getElementById("peopleTableBody").addEventListener("change", async (e) => {
+  const cb = e.target.closest(".person-tag-checkbox");
+  if (!cb) return;
+  const row = cb.closest("[data-person-id]");
+  const on = cb.checked;
+  cb.disabled = true;
+  if (!(await setPersonTag(row.dataset.personId, tagModeTag(), on))) cb.checked = !on;
+  cb.disabled = false;
+  row.querySelector(".person-tags").innerHTML = personTagChipsHtml(personById(row.dataset.personId));
+  renderTagModeStatus();
+});
+
 // ---------- add / remove ----------
 document.getElementById("addPersonForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -364,6 +481,8 @@ function openPersonDrawer(personId) {
 
   document.getElementById("personDrawerTitle").textContent = person.name;
   document.getElementById("personName").value = person.name;
+  document.getElementById("personTagInput").value = "";
+  renderPersonTags();
   document.getElementById("personBusiness").innerHTML = businessSelectHtml(person.business_id);
   document.getElementById("personTitle").value = person.title || "";
   document.getElementById("personLinkedin").value = person.linkedin_url || "";

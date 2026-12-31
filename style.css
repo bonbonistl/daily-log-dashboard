@@ -3076,3 +3076,29 @@ a.lists-item-title:hover { text-decoration: underline; }
   .str-form > input[type="text"] { flex-basis: 100%; }
   .str-add-movement select { width: 100%; }
 }
+
+/* CRM tags */
+.person-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.person-tags:empty { display: none; }
+td .person-tags { margin-top: 4px; }
+.person-tag {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-size: 12px; font-weight: 400; color: var(--accent);
+  background: rgba(15, 118, 110, 0.1); border: none; border-radius: 999px; padding: 2px 8px;
+}
+button.person-tag { cursor: pointer; }
+button.person-tag:hover { background: rgba(15, 118, 110, 0.2); }
+.person-tag-checkbox { width: 18px; height: 18px; margin: 0 6px 0 0; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+.tag-mode-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(15, 118, 110, 0.08); font-size: 13px;
+}
+.tag-mode-bar.hidden { display: none; }
+.tag-mode-bar .hint { margin: 0; flex: 1; min-width: 160px; }
+.tag-mode-bar input, .person-tag-form input {
+  background: var(--bg); border: 1px solid var(--panel-border); color: var(--text);
+  padding: 8px 10px; border-radius: 6px; font-size: 13px;
+}
+.person-tag-form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.person-tag-form .person-tags { flex-basis: 100%; }
+.person-tag-form input { flex: 1; min-width: 0; }
