@@ -97,11 +97,12 @@ function noteSectionHtml(section, index, sections) {
     </div>
     <ul class="note-items">${noteItemsOf(section.id).map((i) => (i.id === noteEditingItemId ? noteItemEditHtml(i, sections) : `
       <li>
-        <div class="note-body">${noteBodyHtml(i.body)}</div>
+        <div class="note-body">${noteBodyHtml(i.body)}${i.url ? `<a class="note-item-link" href="${escHtml(i.url)}" title="${escHtml(i.url)}" target="_blank" rel="noopener noreferrer">${escHtml(listsHost(i.url) || i.url)} ↗</a>` : ""}</div>
         <button type="button" class="note-quiet" data-note-edit="${i.id}">Edit</button>
       </li>`)).join("")}</ul>
     <form class="note-form" data-note-add="item" data-section="${section.id}">
-      <textarea rows="1" placeholder="Add an item" aria-label="New item in ${escHtml(section.title)}" required></textarea>
+      <textarea rows="1" placeholder="Add an item" aria-label="New item in ${escHtml(section.title)}"></textarea>
+      <input type="text" inputmode="url" data-note-url placeholder="Link (optional)" aria-label="Link (optional)" maxlength="2000" autocomplete="off" autocapitalize="off" />
       <button type="submit">Add</button>
     </form>
   </section>`;
@@ -109,7 +110,8 @@ function noteSectionHtml(section, index, sections) {
 
 function noteItemEditHtml(item, sections) {
   return `<li><form class="note-edit" data-note-save="${item.id}">
-    <textarea rows="4" aria-label="Item text" required>${escHtml(item.body)}</textarea>
+    <textarea rows="4" aria-label="Item text">${escHtml(item.body)}</textarea>
+    <input type="text" inputmode="url" data-note-url value="${escHtml(item.url || "")}" placeholder="Link (optional)" aria-label="Link (optional)" maxlength="2000" autocomplete="off" autocapitalize="off" />
     <div class="note-edit-actions">
       <label>Section <select>${sections.map((s) => `<option value="${s.id}" ${s.id === item.section_id ? "selected" : ""}>${escHtml(s.title)}</option>`).join("")}</select></label>
       <button type="submit" class="lists-primary">Save</button>
@@ -120,6 +122,17 @@ function noteItemEditHtml(item, sections) {
 }
 
 // ---------- saving ----------
+// Reads an item's text and link from its form. With only a link, the page's title becomes the text.
+// Returns null, after telling the user, if there's nothing to save or the link isn't a web address.
+async function noteReadItem(form) {
+  const text = form.querySelector("textarea").value.trim();
+  const link = form.querySelector("[data-note-url]").value.trim();
+  if (link && !listsLooksLikeUrl(link)) { alert("That link doesn't look like a web address."); return null; }
+  if (!text && !link) return null;
+  const url = link ? listsFullUrl(link) : null;
+  return { body: text || (await listsLookupTitle(url)) || listsTitleFromUrl(url) || url, url };
+}
+
 async function noteUpdate(kind, id, patch) {
   // select() so a row we're no longer allowed to change reads as a failure, not a silent no-op.
   const { data, error } = await sb.from(NOTE_TABLES[kind]).update(patch).eq("id", id).select("id");
@@ -132,20 +145,22 @@ async function noteAdd(form) {
   const kind = form.dataset.noteAdd;
   const input = form.querySelector("input, textarea");
   const btn = form.querySelector("button[type=submit]");
-  const text = input.value.trim();
-  if (!text || btn.disabled) return;
-  const sectionId = Number(form.dataset.section);
+  if (btn.disabled) return;
+  btn.disabled = true;
   const noteId = noteOpenId;
+  const text = input.value.trim();
+  const item = kind === "item" ? await noteReadItem(form) : null;
+  if (kind === "item" ? !item : !text) { btn.disabled = false; return; }
+  const sectionId = Number(form.dataset.section);
   const fields = kind === "note" ? { title: text }
     : kind === "section" ? { note_id: noteId, title: text, sort_order: noteNextOrder(noteSectionsOf(noteId)) }
-    : { section_id: sectionId, body: text, sort_order: noteNextOrder(noteItemsOf(sectionId)) };
-  btn.disabled = true;
+    : { section_id: sectionId, ...item, sort_order: noteNextOrder(noteItemsOf(sectionId)) };
   const { data, error } = await sb.from(NOTE_TABLES[kind]).insert(fields).select().single();
   btn.disabled = false;
   if (error) { alert("Couldn't add: " + error.message); return; }
   noteRows(kind).unshift(data);
   if (kind === "note") { location.hash = `#gsd/notes/${data.id}`; return; }
-  input.value = "";
+  form.reset();
   noteRender();
   // Ready to type the next thing: items after a new section, or another item in the same one.
   document.querySelector(`#notesView [data-section="${kind === "section" ? data.id : sectionId}"] textarea`)?.focus();
@@ -155,9 +170,10 @@ async function noteAdd(form) {
 function noteRender() {
   const forms = () => [...document.querySelectorAll("#notesView [data-note-add]")];
   const key = (f) => f.dataset.noteAdd + (f.dataset.section || "");
-  const drafts = new Map(forms().map((f) => [key(f), f.querySelector("input, textarea").value]));
+  const inputs = (f) => [...f.querySelectorAll("input, textarea")];
+  const drafts = new Map(forms().map((f) => [key(f), inputs(f).map((el) => el.value)]));
   renderNotes();
-  forms().forEach((f) => { f.querySelector("input, textarea").value = drafts.get(key(f)) || ""; });
+  forms().forEach((f) => inputs(f).forEach((el, i) => { el.value = drafts.get(key(f))?.[i] || ""; }));
 }
 
 async function noteDelete(kind, id) {
@@ -190,12 +206,14 @@ notesView.addEventListener("submit", async (e) => {
   if (form.dataset.noteAdd) { noteAdd(form); return; }
   const id = Number(form.dataset.noteSave);
   const item = noteItems.find((i) => i.id === id);
-  const body = form.querySelector("textarea").value.trim();
+  const btn = form.querySelector("button[type=submit]");
+  if (btn.disabled) return;
+  btn.disabled = true;
   const sectionId = Number(form.querySelector("select").value);
-  if (!body) return;
-  const patch = { body };
+  const patch = await noteReadItem(form);
+  if (!patch) { btn.disabled = false; return; }
   if (sectionId !== item.section_id) Object.assign(patch, { section_id: sectionId, sort_order: noteNextOrder(noteItemsOf(sectionId)) });
-  if (!(await noteUpdate("item", id, patch))) return;
+  if (!(await noteUpdate("item", id, patch))) { btn.disabled = false; return; }
   noteEditingItemId = null;
   noteRender();
 });

@@ -3057,6 +3057,9 @@ a.lists-item-title:hover { text-decoration: underline; }
 .note-form { display: flex; align-items: flex-start; gap: 8px; }
 .note-form input, .note-form textarea { flex: 1; }
 .note-form textarea { resize: vertical; }
+.note-form[data-note-add="item"] { flex-wrap: wrap; }
+.note-form[data-note-add="item"] textarea { flex-basis: 100%; }
+.note-item-link { display: block; width: fit-content; font-size: 13px; }
 .note-index, .note-items { list-style: none; margin: 12px 0 0; padding: 0; }
 .note-index li + li, .note-items li + li { border-top: 1px solid var(--panel-border); }
 .note-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 12px 0; color: var(--text); text-decoration: none; }
@@ -3079,7 +3082,7 @@ a.lists-item-title:hover { text-decoration: underline; }
 .note-body { flex: 1; min-width: 0; padding-top: 4px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-body a { color: var(--accent); }
 .note-edit { flex: 1; min-width: 0; }
-.note-edit textarea { width: 100%; resize: vertical; }
+.note-edit textarea, .note-edit input { width: 100%; resize: vertical; }
 .note-edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--muted); }
 .note-edit-actions select { max-width: 200px; }
 
