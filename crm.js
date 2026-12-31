@@ -1,6 +1,7 @@
 let crmLoadedOnce = false;
 let people = []; // [{id, name, title, linkedin_url, instagram_url, email, phone, city, state, country, birthday, birthday_celebrated_year, business_id, created_at}] — birthday is free text (e.g. "8/24"), not a date column, since the year is often unknown
 let crmBusinesses = []; // [{id, name}] — lightweight, just for the business select + display
+let personParents = []; // [{kid_id, parent_id}] — a kid is an ordinary person linked to one row per parent
 let openPersonId = null; // id of the person currently shown in the side rail, or null if closed
 let personNotes = []; // [{id, person_id, note_date, body, created_at}] — for the currently open rail only
 let personPrayers = []; // [{id, request, pray_on, answered_at, created_at, updates, prayer_request_people: [{person_id, people: {id, name}}]}] — for the currently open rail only; answered_at null = still being prayed for
@@ -16,18 +17,19 @@ async function loadCrmData() {
   const fetchPromise = Promise.all([
     sb.from("people").select("*").order("name", { ascending: true }),
     sb.from("businesses").select("id, name").order("name", { ascending: true }),
+    sb.from("person_parents").select("kid_id, parent_id"),
   ]);
 
-  let peopleRes, businessesRes;
+  let peopleRes, businessesRes, parentsRes;
   try {
-    [peopleRes, businessesRes] = await withTimeout(fetchPromise, 15000, "Loading CRM data");
+    [peopleRes, businessesRes, parentsRes] = await withTimeout(fetchPromise, 15000, "Loading CRM data");
   } catch (e) {
     document.getElementById("crmLoading").textContent = e.message;
     document.getElementById("crmLoading").classList.remove("hidden");
     return;
   }
 
-  const error = peopleRes.error || businessesRes.error;
+  const error = peopleRes.error || businessesRes.error || parentsRes.error;
   if (error) {
     document.getElementById("crmLoading").textContent = "Error loading data: " + error.message;
     document.getElementById("crmLoading").classList.remove("hidden");
@@ -36,6 +38,7 @@ async function loadCrmData() {
 
   people = peopleRes.data;
   crmBusinesses = businessesRes.data;
+  personParents = parentsRes.data;
   fillPeopleFilterSelects();
   fillPrayerPeopleOptions();
   fillTagOptions();
@@ -95,6 +98,9 @@ function daysUntilBirthday(p) {
 
 const personById = (id) => (id == null ? null : people.find((x) => String(x.id) === String(id)) || null);
 const spouseOf = (p) => personById(p.spouse_id);
+const byName = (a, b) => a.name.localeCompare(b.name);
+const kidsOf = (p) => personParents.filter((l) => String(l.parent_id) === String(p.id)).map((l) => personById(l.kid_id)).filter(Boolean).sort(byName);
+const parentsOf = (p) => personParents.filter((l) => String(l.kid_id) === String(p.id)).map((l) => personById(l.parent_id)).filter(Boolean).sort(byName);
 const hasMailingAddress = (p) => !!(p.address_line1 && p.address_line1.trim());
 
 // Address columns and the rail inputs that edit them.
@@ -217,6 +223,9 @@ const PEOPLE_INFO_FILTERS = {
   no_address: (p) => !hasMailingAddress(addressFor(p)),
   married: (p) => !!spouseOf(p),
   xmas: (p) => !!p.christmas_card,
+  has_kids: (p) => kidsOf(p).length > 0,
+  kid: (p) => parentsOf(p).length > 0,
+  not_kid: (p) => !parentsOf(p).length,
 };
 
 function getVisiblePeople() {
@@ -241,7 +250,7 @@ function getVisiblePeople() {
     if (infoFilter && !infoFilter(p)) return false;
     if (!filterText) return true;
     const businessName = businessNameFor(p.business_id) || "";
-    const haystack = `${p.name} ${businessName} ${p.title || ""} ${personLocation(p)} ${p.email || ""} ${spouseOf(p)?.name || ""} ${personTags(p).join(" ")}`.toLowerCase();
+    const haystack = `${p.name} ${businessName} ${p.title || ""} ${personLocation(p)} ${p.email || ""} ${spouseOf(p)?.name || ""} ${personTags(p).join(" ")} ${[...kidsOf(p), ...parentsOf(p)].map((x) => x.name).join(" ")}`.toLowerCase();
     return haystack.includes(filterText);
   });
 
@@ -287,6 +296,8 @@ function renderPeopleTable() {
           <button type="button" class="job-company-name-btn">${p.name}</button>${p.christmas_card ? ` <span title="On the Christmas card list">🎄</span>` : ""}
           ${p.title ? `<div class="job-table-sub">${p.title}</div>` : ""}
           ${spouseOf(p) ? `<div class="job-table-sub person-spouse-sub">♥ ${escCrm(spouseOf(p).name)}</div>` : ""}
+          ${kidsOf(p).length ? `<div class="job-table-sub">Kids: ${escCrm(kidsOf(p).map((k) => k.name).join(", "))}</div>` : ""}
+          ${parentsOf(p).length ? `<div class="job-table-sub">Kid of ${escCrm(parentsOf(p).map((k) => k.name).join(" & "))}</div>` : ""}
           <div class="person-tags">${personTagChipsHtml(p)}</div>
         </td>
         <td>${businessName ? businessName : `<span class="job-table-empty">—</span>`}</td>
@@ -483,6 +494,9 @@ function openPersonDrawer(personId) {
   document.getElementById("personName").value = person.name;
   document.getElementById("personTagInput").value = "";
   renderPersonTags();
+  document.getElementById("personKidForm").reset();
+  document.getElementById("personParentInput").value = "";
+  renderPersonFamily();
   document.getElementById("personBusiness").innerHTML = businessSelectHtml(person.business_id);
   document.getElementById("personTitle").value = person.title || "";
   document.getElementById("personLinkedin").value = person.linkedin_url || "";
@@ -573,6 +587,7 @@ document.getElementById("personDetailsForm").addEventListener("submit", async (e
     document.getElementById("personDrawerTitle").textContent = update.name;
     syncShareAddress();
     renderPersonAddressCard();
+    renderPersonFamily();
   }
   // Contact badges on the Businesses subtab show name + title + business link.
   if (typeof loadBusinessesData === "function" && typeof businessesLoadedOnce !== "undefined" && businessesLoadedOnce) loadBusinessesData();
@@ -645,6 +660,115 @@ function renderPersonAddressCard() {
       ${isApple ? `<a class="person-directions-alt" href="${google}" ${attrs}>Google Maps</a>` : ""}
     </div>`}`;
 }
+
+// ---------- kids + parents ----------
+const lastNameOf = (p) => { const parts = p.name.trim().split(/\s+/); return parts.length > 1 ? parts[parts.length - 1] : ""; };
+
+function familyRowsHtml(list) {
+  return list.map((p) => `
+    <div class="person-family-row" data-person-id="${p.id}">
+      <button type="button" class="prayer-person-link person-family-link">${escCrm(p.name)}</button>
+      ${p.birthday ? `<span class="hint">🎂 ${escCrm(p.birthday)}</span>` : ""}
+      <button type="button" class="prayer-person-unlink" title="Unlink (keeps them in your CRM)" aria-label="Unlink ${escCrm(p.name)}">&times;</button>
+    </div>`).join("");
+}
+
+// The spouse's kids who aren't linked to this person yet.
+function spouseOnlyKids(person) {
+  const spouse = spouseOf(person);
+  const mine = kidsOf(person).map((k) => k.id);
+  return spouse ? kidsOf(spouse).filter((k) => !mine.includes(k.id)) : [];
+}
+
+function renderPersonFamily() {
+  const person = personById(openPersonId);
+  if (!person) return;
+  const spouse = spouseOf(person);
+  document.getElementById("personKidsList").innerHTML = familyRowsHtml(kidsOf(person));
+  document.getElementById("personParentsList").innerHTML = familyRowsHtml(parentsOf(person));
+
+  const extra = spouseOnlyKids(person);
+  const btn = document.getElementById("personSpouseKidsBtn");
+  btn.classList.toggle("hidden", !extra.length);
+  btn.textContent = extra.length ? `Add ${spouse.name}'s kids too: ${extra.map((k) => k.name).join(", ")}` : "";
+
+  document.getElementById("personKidSpouseLabel").classList.toggle("hidden", !spouse);
+  document.getElementById("personKidSpouseText").textContent = spouse ? `Also ${spouse.name}'s kid` : "";
+  const last = lastNameOf(person);
+  document.getElementById("personKidHint").textContent = last ? `Just a first name? We'll add "${last}" as the last name.` : "";
+}
+
+async function refreshPersonFamily() {
+  await loadCrmData();
+  renderPersonFamily();
+  refreshTodayIfLoaded();
+}
+
+async function linkParents(rows) {
+  const { error } = await sb.from("person_parents").upsert(rows, { onConflict: "kid_id,parent_id", ignoreDuplicates: true });
+  if (error) alert("Failed to link family: " + error.message);
+  return !error;
+}
+
+document.getElementById("personKidForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const person = personById(openPersonId);
+  let name = document.getElementById("personKidName").value.trim().replace(/\s+/g, " ");
+  if (!person || !name || form.dataset.busy) return;
+  if (!name.includes(" ") && lastNameOf(person)) name += " " + lastNameOf(person);
+  const birthday = document.getElementById("personKidBirthday").value.trim() || null;
+  const spouse = spouseOf(person);
+  const parents = [person, ...(spouse && document.getElementById("personKidSpouse").checked ? [spouse] : [])];
+
+  if (kidsOf(person).some((k) => k.name.toLowerCase() === name.toLowerCase())) { alert(`${name} is already listed as ${person.name}'s kid.`); return; }
+  const match = findPersonByName(name);
+  const canLink = match && !parents.includes(match) && !parentsOf(person).includes(match);
+  const existing = canLink && confirm(`${match.name} is already in your CRM. Is this the same person?\n\nOK links them. Cancel adds a new person with the same name.`) ? match : null;
+
+  form.dataset.busy = "1";
+  try {
+    let kidId = existing?.id;
+    if (!existing) {
+      const { data, error } = await sb.from("people").insert({ name, birthday }).select("id").single();
+      if (error) { alert("Failed to add kid: " + error.message); return; }
+      kidId = data.id;
+    } else if (birthday && !existing.birthday) {
+      const { error } = await sb.from("people").update({ birthday }).eq("id", kidId);
+      if (error) alert("Failed to save birthday: " + error.message);
+    }
+    if (await linkParents(parents.map((p) => ({ kid_id: kidId, parent_id: p.id })))) form.reset();
+    await refreshPersonFamily();
+  } finally {
+    delete form.dataset.busy;
+  }
+});
+
+document.getElementById("personSpouseKidsBtn").addEventListener("click", async () => {
+  const person = personById(openPersonId);
+  if (!person) return;
+  if (await linkParents(spouseOnlyKids(person).map((k) => ({ kid_id: k.id, parent_id: person.id })))) await refreshPersonFamily();
+});
+
+wirePrayerPersonInput(document.getElementById("personParentInput"), async (parent) => {
+  const person = personById(openPersonId);
+  if (!person || parent.id === person.id) return;
+  if (kidsOf(person).includes(parent)) { alert(`${parent.name} is already listed as ${person.name}'s kid.`); return; }
+  if (await linkParents([{ kid_id: person.id, parent_id: parent.id }])) await refreshPersonFamily();
+});
+
+// Clicking a name opens them; × only removes the link, never the person.
+[["personKidsList", "parent_id", "kid_id"], ["personParentsList", "kid_id", "parent_id"]].forEach(([listId, mine, theirs]) => {
+  document.getElementById(listId).addEventListener("click", async (e) => {
+    const row = e.target.closest(".person-family-row");
+    if (!row) return;
+    if (e.target.closest(".person-family-link")) { openPersonDrawer(row.dataset.personId); return; }
+    if (!e.target.closest(".prayer-person-unlink")) return;
+    const { error } = await sb.from("person_parents").delete().eq(mine, openPersonId).eq(theirs, row.dataset.personId);
+    if (error) { alert("Failed to unlink: " + error.message); return; }
+    await refreshPersonFamily();
+  });
+});
 
 // ---------- Christmas card list (one row per household) ----------
 const DOMESTIC_COUNTRIES = ["", "us", "usa", "u.s.", "u.s.a.", "united states", "united states of america"];

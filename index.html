@@ -870,6 +870,9 @@
             <option value="no_address">Missing mailing address</option>
             <option value="married">Married (spouse linked)</option>
             <option value="xmas">On Christmas card list</option>
+            <option value="has_kids">Has kids</option>
+            <option value="kid">Is a kid (parent linked)</option>
+            <option value="not_kid">Not a kid</option>
           </select>
           <span class="table-sort-controls">
             <label>Sort by <select id="peopleSortSelect"></select></label>
@@ -1189,6 +1192,22 @@
       </label>
       <button type="submit">Save</button>
     </form>
+
+    <div class="detail-form-section">
+      <h3>Kids</h3>
+      <div id="personKidsList"></div>
+      <button type="button" id="personSpouseKidsBtn" class="person-spouse-kids-btn hidden"></button>
+      <form id="personKidForm" class="person-kid-form">
+        <input type="text" id="personKidName" placeholder="Kid's name" aria-label="Kid's name" maxlength="200" autocomplete="off" required />
+        <input type="text" id="personKidBirthday" placeholder="Birthday, e.g. 8/24" aria-label="Kid's birthday (optional)" maxlength="50" autocomplete="off" />
+        <button type="submit">Add kid</button>
+        <label id="personKidSpouseLabel" class="detail-form-checkbox-label hidden"><input type="checkbox" id="personKidSpouse" checked /> <span id="personKidSpouseText"></span></label>
+        <p id="personKidHint" class="hint"></p>
+      </form>
+      <h3 class="person-parents-heading">Parents</h3>
+      <div id="personParentsList"></div>
+      <input type="text" id="personParentInput" class="person-parent-input" list="prayerPeopleOptions" placeholder="Add a parent from your CRM (type a name)" aria-label="Add a parent" autocomplete="off" />
+    </div>
 
     <div class="detail-form-section">
       <h3>Prayer Requests</h3>
