@@ -68,7 +68,7 @@ function renderPlan() {
       <div class="plan-item ${r.logged_daily_log_id ? "done" : ""}" data-id="${r.id}" data-logged-id="${r.logged_daily_log_id || ""}">
         <label>
           <input type="checkbox" ${r.logged_daily_log_id ? "checked" : ""} />
-          <span>${r.item}${macros ? `<span class="plan-item-macro">${macros}</span>` : ""}</span>
+          <span>${escHtml(r.item)}${macros ? `<span class="plan-item-macro">${macros}</span>` : ""}</span>
         </label>
         <button class="plan-item-remove" aria-label="Remove">&times;</button>
       </div>

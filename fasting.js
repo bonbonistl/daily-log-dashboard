@@ -150,8 +150,8 @@ function renderFastList(windows) {
           </label>
           <strong>${formatFastDuration(w.hours)}</strong>
         </div>
-        <div class="fast-item-detail">Last food ${formatTimeDisplay(w.fromDate, w.lastTime)} — ${truncate(w.lastDetails)}</div>
-        <div class="fast-item-detail">First food ${formatTimeDisplay(w.toDate, w.firstTime)} — ${truncate(w.firstDetails)}</div>
+        <div class="fast-item-detail">Last food ${formatTimeDisplay(w.fromDate, w.lastTime)} — ${escHtml(truncate(w.lastDetails))}</div>
+        <div class="fast-item-detail">First food ${formatTimeDisplay(w.toDate, w.firstTime)} — ${escHtml(truncate(w.firstDetails))}</div>
         ${excluded ? `<div class="fast-item-excluded-note">Excluded — likely missing data, not counted in stats</div>` : ""}
       </div>
     `;

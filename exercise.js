@@ -203,7 +203,7 @@ function renderExMuscleBreakdown(enriched) {
     const pct = Math.round((count / maxCount) * 100);
     return `
       <div class="rol-breakdown-row">
-        <div class="rol-breakdown-label">${g}</div>
+        <div class="rol-breakdown-label">${escHtml(g)}</div>
         <div class="rol-breakdown-bar-track"><div class="rol-breakdown-bar" style="width:${pct}%; background: ${EX_TYPE_COLORS.Strength}"></div></div>
         <div class="rol-breakdown-pct">${count} session${count === 1 ? "" : "s"}</div>
       </div>

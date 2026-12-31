@@ -53,7 +53,7 @@ async function loadCrmData() {
 function businessSelectHtml(selectedId) {
   return [
     `<option value="">— none —</option>`,
-    ...crmBusinesses.map((b) => `<option value="${b.id}" ${String(b.id) === String(selectedId) ? "selected" : ""}>${b.name}</option>`),
+    ...crmBusinesses.map((b) => `<option value="${b.id}" ${String(b.id) === String(selectedId) ? "selected" : ""}>${escCrm(b.name)}</option>`),
   ].join("");
 }
 
@@ -282,8 +282,8 @@ function renderPeopleTable() {
     const businessName = businessNameFor(p.business_id);
     const location = personLocation(p);
     const links = [
-      p.linkedin_url ? `<a class="job-careers-link" href="${p.linkedin_url}" target="_blank" rel="noopener noreferrer">LinkedIn</a>` : "",
-      p.instagram_url ? `<a class="job-careers-link" href="${p.instagram_url}" target="_blank" rel="noopener noreferrer">Instagram</a>` : "",
+      safeHref(p.linkedin_url) ? `<a class="job-careers-link" href="${escCrm(safeHref(p.linkedin_url))}" target="_blank" rel="noopener noreferrer">LinkedIn</a>` : "",
+      safeHref(p.instagram_url) ? `<a class="job-careers-link" href="${escCrm(safeHref(p.instagram_url))}" target="_blank" rel="noopener noreferrer">Instagram</a>` : "",
     ].filter(Boolean).join(" · ");
     const celebratedCell = p.birthday
       ? `<input type="checkbox" class="celebrated-checkbox" title="Celebrated their ${currentYear()} birthday" ${celebratedThisYear(p) ? "checked" : ""} />`
@@ -293,16 +293,16 @@ function renderPeopleTable() {
       <tr data-person-id="${p.id}">
         <td>
           ${tagModeTag() ? `<input type="checkbox" class="person-tag-checkbox" aria-label="Tag ${escCrm(p.name)}" ${personTags(p).includes(tagModeTag()) ? "checked" : ""} />` : ""}
-          <button type="button" class="job-company-name-btn">${p.name}</button>${p.christmas_card ? ` <span title="On the Christmas card list">🎄</span>` : ""}
-          ${p.title ? `<div class="job-table-sub">${p.title}</div>` : ""}
+          <button type="button" class="job-company-name-btn">${escCrm(p.name)}</button>${p.christmas_card ? ` <span title="On the Christmas card list">🎄</span>` : ""}
+          ${p.title ? `<div class="job-table-sub">${escCrm(p.title)}</div>` : ""}
           ${spouseOf(p) ? `<div class="job-table-sub person-spouse-sub">♥ ${escCrm(spouseOf(p).name)}</div>` : ""}
           ${kidsOf(p).length ? `<div class="job-table-sub">Kids: ${escCrm(kidsOf(p).map((k) => k.name).join(", "))}</div>` : ""}
           ${parentsOf(p).length ? `<div class="job-table-sub">Kid of ${escCrm(parentsOf(p).map((k) => k.name).join(" & "))}</div>` : ""}
           <div class="person-tags">${personTagChipsHtml(p)}</div>
         </td>
-        <td>${businessName ? businessName : `<span class="job-table-empty">—</span>`}</td>
-        <td>${location || `<span class="job-table-empty">—</span>`}</td>
-        <td>${p.birthday || `<span class="job-table-empty">—</span>`}</td>
+        <td>${businessName ? escCrm(businessName) : `<span class="job-table-empty">—</span>`}</td>
+        <td>${escCrm(location) || `<span class="job-table-empty">—</span>`}</td>
+        <td>${escCrm(p.birthday) || `<span class="job-table-empty">—</span>`}</td>
         <td class="job-table-pmf">${celebratedCell}</td>
         <td>${links || `<span class="job-table-empty">—</span>`}</td>
         <td class="job-table-actions"><button type="button" class="job-company-remove" title="Remove person">&times;</button></td>

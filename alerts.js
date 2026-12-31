@@ -110,7 +110,7 @@ function renderAlertsTable() {
     const dateText = a.due_date
       ? new Date(a.due_date + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" })
       : `<span class="hint">No date</span>`;
-    const link = a.link ? ` <a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
+    const link = a.link ? " " + alertLinkHtml(a) : "";
     return `<tr class="alerts-row alerts-${st.key}">
       <td class="alerts-date"><button type="button" class="link-btn alerts-date-btn" data-alert-date="${a.id}" title="Change the date">${dateText}</button></td>
       <td>
@@ -169,7 +169,7 @@ function alertCalClass(a) {
 
 function alertCalItemHtml(a) {
   const late = !a.done_at && a.due_date && a.due_date < todayLocalStr();
-  const link = a.link ? `<a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
+  const link = alertLinkHtml(a);
   const meta = [late ? `<span class="alert-late">Overdue</span>` : "", a.category ? escHtml(a.category) : "", link].filter(Boolean).join(" · ");
   return `<div class="alerts-cal-item ${escHtml(alertCalClass(a))}"${a.done_at ? "" : ` data-alert-drag="${a.id}"`}>
     <div class="alerts-cal-item-text">

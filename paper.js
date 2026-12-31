@@ -169,11 +169,11 @@ function renderPaperTable() {
     return `
       <tr data-paper-id="${p.id}">
         <td>${dateDisplay || `<span class="job-table-empty">—</span>`}</td>
-        <td>${p.type || `<span class="job-table-empty">—</span>`}</td>
-        <td>${p.vendor || `<span class="job-table-empty">—</span>`}</td>
-        <td>${p.details || `<span class="job-table-empty">—</span>`}</td>
+        <td>${escHtml(p.type) || `<span class="job-table-empty">—</span>`}</td>
+        <td>${escHtml(p.vendor) || `<span class="job-table-empty">—</span>`}</td>
+        <td>${escHtml(p.details) || `<span class="job-table-empty">—</span>`}</td>
         <td>${amountDisplay || `<span class="job-table-empty">—</span>`}</td>
-        <td>${paperFolderUrl(p.drive_folder) ? `<a class="job-careers-link" href="${paperFolderUrl(p.drive_folder)}" target="_blank" rel="noopener noreferrer">View ↗</a>` : `<span class="job-table-empty">—</span>`}</td>
+        <td>${paperFolderUrl(p.drive_folder) ? `<a class="job-careers-link" href="${escHtml(paperFolderUrl(p.drive_folder))}" target="_blank" rel="noopener noreferrer">View ↗</a>` : `<span class="job-table-empty">—</span>`}</td>
       </tr>
     `;
   }).join("");

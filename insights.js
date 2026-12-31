@@ -163,17 +163,17 @@ function renderInsightsDetail() {
       <div class="insights-day-card">
         <div class="insights-day-header">
           <strong>${fmtShort(logDate)}</strong>
-          <span class="insights-day-cause">${causes}</span>
+          <span class="insights-day-cause">${escHtml(causes)}</span>
         </div>
         <div class="insights-day-row">
           <span class="insights-day-label">Practices:</span>
-          ${scheduled.length ? `${doneSet.size}/${scheduled.length} done${missed.length ? ` — missed: ${missed.join(", ")}` : ""}` : "no practices scheduled"}
+          ${scheduled.length ? `${doneSet.size}/${scheduled.length} done${missed.length ? ` — missed: ${escHtml(missed.join(", "))}` : ""}` : "no practices scheduled"}
         </div>
         <div class="insights-day-row">
           <span class="insights-day-label">Food:</span>
           ${foodItems.length ? `${Math.round(cal)} cal, ${alcohol} alcoholic drink${alcohol === 1 ? "" : "s"}, ${foodItems.length} log${foodItems.length === 1 ? "" : "s"}` : "nothing logged"}
         </div>
-        ${foodItems.length ? `<div class="insights-day-food-list">${foodItems.map((r) => truncate(r.details)).join(" · ")}</div>` : ""}
+        ${foodItems.length ? `<div class="insights-day-food-list">${foodItems.map((r) => escHtml(truncate(r.details))).join(" · ")}</div>` : ""}
       </div>
     `;
   }).join("");

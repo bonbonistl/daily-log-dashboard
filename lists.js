@@ -293,8 +293,9 @@ function listItemHtml(i, type) {
     rating = `<div class="lists-rating" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) =>
       `<button type="button" class="lists-star${i.rating >= n ? " on" : ""}" data-stars="${n}" aria-label="${n} star${n === 1 ? "" : "s"}">★</button>`).join("")}</div>`;
   }
-  const title = i.url
-    ? `<a href="${escList(i.url)}" target="_blank" rel="noopener noreferrer" class="lists-item-title">${escList(i.title)}</a>`
+  const href = safeHref(i.url);
+  const title = href
+    ? `<a href="${escList(href)}" target="_blank" rel="noopener noreferrer" class="lists-item-title">${escList(i.title)}</a>`
     : `<span class="lists-item-title">${escList(i.title)}</span>`;
   return `<li class="lists-item${i.done ? " is-done" : ""}" data-id="${i.id}">
     ${type.doing

@@ -38,6 +38,24 @@ let todayShowPrayers = false;
 
 const escHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// Saved links are only ever rendered as http(s): anything else (javascript:, data:, junk) comes
+// back as "" so callers show no link. "example.com/jobs" gets https://. Still wrap in escHtml.
+function safeHref(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+  } catch { return ""; }
+}
+
+// Alerts may also link inside the app ("#gsd/notes/…").
+function alertLinkHtml(a) {
+  if (String(a.link || "").startsWith("#")) return `<a class="alert-link" href="${escHtml(a.link)}">Open ↗</a>`;
+  const href = safeHref(a.link);
+  return href ? `<a class="alert-link" href="${escHtml(href)}" target="_blank" rel="noopener">Open ↗</a>` : "";
+}
+
 async function loadTodayData() {
   const statusEl = document.getElementById("todayLoading");
   if (!todayLoadedOnce) {
@@ -210,7 +228,8 @@ function renderTodayWeather() {
       </div>
     </div>
     <div class="weather-days">${days}</div>
-    <button type="button" class="weather-place" onclick="openSettingsDrawer()" title="Change location in Settings">📍 ${escHtml(todayWeather.loc.name)}</button>`;
+    <button type="button" class="weather-place" title="Change location in Settings">📍 ${escHtml(todayWeather.loc.name)}</button>`;
+  el.querySelector(".weather-place").addEventListener("click", openSettingsDrawer);
   renderTodayHeadlines();
 }
 
@@ -333,7 +352,8 @@ function renderTodayCalendar() {
   if (!el) return;
   if (!calendarSettings().length) {
     countEl.textContent = "";
-    el.innerHTML = `<div class="journal-empty">No calendar connected. <button type="button" class="link-btn" onclick="openSettingsDrawer()">Connect Google Calendar in Settings</button></div>`;
+    el.innerHTML = `<div class="journal-empty">No calendar connected. <button type="button" class="link-btn">Connect Google Calendar in Settings</button></div>`;
+    el.querySelector(".link-btn").addEventListener("click", openSettingsDrawer);
     return;
   }
   if (!todayCalendar) { el.innerHTML = `<div class="journal-empty">Loading…</div>`; return; }
@@ -805,14 +825,14 @@ function renderTodayJobs(now) {
         <div class="today-row-main">
           <div class="today-row-title">
             ${escHtml(it.o.title || "Untitled opening")}
-            ${it.o.url ? `<a class="job-opening-url-link" href="${escHtml(it.o.url)}" target="_blank" rel="noopener noreferrer" title="Open posting">↗</a>` : ""}
+            ${safeHref(it.o.url) ? `<a class="job-opening-url-link" href="${escHtml(safeHref(it.o.url))}" target="_blank" rel="noopener noreferrer" title="Open posting">↗</a>` : ""}
           </div>
           <div class="today-row-sub">
             ${escHtml(nameFor(it.o.business_id))}${it.age != null ? ` · ${it.age}d in stage` : ""}${it.o.reached_out ? " · reached out" : ""}
           </div>
           ${nudge ? `<div class="today-nudge">${escHtml(nudge)}</div>` : ""}
         </div>
-        <span class="job-status-badge status-${it.o.status}">${escHtml(JOB_STATUS_LABELS[it.o.status] || it.o.status)}</span>
+        <span class="job-status-badge status-${escHtml(it.o.status)}">${escHtml(JOB_STATUS_LABELS[it.o.status] || it.o.status)}</span>
       </div>
     `;
   }).join("") + `<button type="button" class="today-link-btn" id="todayJobsOpenBtn">Open pipeline →</button>`;
@@ -1498,7 +1518,7 @@ function alertDueLabel(due) {
 function alertItemHtml(a) {
   const tone = ALERT_PRIORITY_TONE[a.priority] || "info";
   const due = alertDueLabel(a.due_date);
-  const link = a.link ? `<a class="alert-link" href="${escHtml(a.link)}" ${a.link.startsWith("#") ? "" : `target="_blank" rel="noopener"`}>Open ↗</a>` : "";
+  const link = alertLinkHtml(a);
   const meta = [
     a.category ? escHtml(a.category) : "",
     due ? `<span class="${due.late ? "alert-late" : ""}">${due.text}</span>` : "",

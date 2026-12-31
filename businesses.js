@@ -27,8 +27,6 @@ const ARCHIVED_JOB_STATUSES = ["auto_declined", "not_a_match", "didnt_apply", "g
 const isArchivedOpening = (o) => ARCHIVED_JOB_STATUSES.includes(o.status);
 const activeJobOpenings = () => jobOpenings.filter((o) => !isArchivedOpening(o));
 
-const escAttr = (s) => (s || "").replace(/"/g, "&quot;");
-
 async function loadBusinessesData() {
   if (!businessesLoadedOnce) {
     document.getElementById("businessesLoading").classList.remove("hidden");
@@ -281,18 +279,19 @@ function renderBusinessesTable() {
     const contacts = businessPeople.filter((p) => p.business_id === b.id);
 
     const contactsCell = contacts.length
-      ? contacts.map((p) => `<span class="job-connection-badge">🤝 ${p.name}${p.title ? ` <span class="job-connection-title">— ${p.title}</span>` : ""}</span>`).join(" ")
+      ? contacts.map((p) => `<span class="job-connection-badge">🤝 ${escHtml(p.name)}${p.title ? ` <span class="job-connection-title">— ${escHtml(p.title)}</span>` : ""}</span>`).join(" ")
       : `<span class="job-table-empty">—</span>`;
 
-    const careersCell = b.careers_url
-      ? `<a class="job-careers-link" href="${b.careers_url}" target="_blank" rel="noopener noreferrer">Careers ↗</a>`
+    const careersHref = safeHref(b.careers_url);
+    const careersCell = careersHref
+      ? `<a class="job-careers-link" href="${escHtml(careersHref)}" target="_blank" rel="noopener noreferrer">Careers ↗</a>`
       : `<span class="job-table-empty">—</span>`;
 
     return `
       <tr data-business-id="${b.id}">
         <td>
           <div class="job-name-cell">
-            <button type="button" class="job-company-name-btn">${b.name}</button>
+            <button type="button" class="job-company-name-btn">${escHtml(b.name)}</button>
             <button type="button" class="job-rename-btn" title="Rename">✎</button>
           </div>
           ${businessLastChecked[b.id] ? `<div class="job-table-sub">careers checked ${fmtShort(toLocalDateStr(new Date(businessLastChecked[b.id])))}</div>` : ""}
@@ -386,10 +385,10 @@ function renderJobArchive() {
   listEl.innerHTML = archived.map((o) => `
     <div class="job-opening job-archive-item" data-opening-id="${o.id}">
       <div class="job-opening-main">
-        <button type="button" class="job-opening-title-btn">${o.title}</button>
-        ${o.url ? `<a class="job-opening-url-link" href="${o.url}" target="_blank" rel="noopener noreferrer" title="Open posting">↗</a>` : ""}
-        <span class="job-table-sub">${bizName[o.business_id] || ""}</span>
-        <span class="job-status-badge status-${o.status}">${JOB_STATUS_LABELS[o.status]}</span>
+        <button type="button" class="job-opening-title-btn">${escHtml(o.title)}</button>
+        ${safeHref(o.url) ? `<a class="job-opening-url-link" href="${escHtml(safeHref(o.url))}" target="_blank" rel="noopener noreferrer" title="Open posting">↗</a>` : ""}
+        <span class="job-table-sub">${escHtml(bizName[o.business_id])}</span>
+        <span class="job-status-badge status-${escHtml(o.status)}">${escHtml(JOB_STATUS_LABELS[o.status] || o.status)}</span>
       </div>
       <div class="job-opening-meta">${o.status_changed_at ? `archived ${fmtShort(o.status_changed_at.slice(0, 10))}` : ""}</div>
       <div class="job-opening-controls">
@@ -426,9 +425,9 @@ function renderJobOpening(o) {
   return `
     <div class="job-opening" data-opening-id="${o.id}">
       <div class="job-opening-main">
-        <button type="button" class="job-opening-title-btn">${o.title}</button>
-        ${o.url ? `<a class="job-opening-url-link" href="${o.url}" target="_blank" rel="noopener noreferrer" title="Open posting">↗</a>` : ""}
-        <span class="job-status-badge status-${o.status}">${JOB_STATUS_LABELS[o.status]}</span>
+        <button type="button" class="job-opening-title-btn">${escHtml(o.title)}</button>
+        ${safeHref(o.url) ? `<a class="job-opening-url-link" href="${escHtml(safeHref(o.url))}" target="_blank" rel="noopener noreferrer" title="Open posting">↗</a>` : ""}
+        <span class="job-status-badge status-${escHtml(o.status)}">${escHtml(JOB_STATUS_LABELS[o.status] || o.status)}</span>
       </div>
       <div class="job-opening-meta">${metaParts.join(" · ")}</div>
       <div class="job-opening-controls">
@@ -727,7 +726,7 @@ async function loadBusinessCareersChecks() {
 
   if (error) {
     document.getElementById("businessCareersChecksList").innerHTML =
-      `<div class="journal-empty">Failed to load history: ${error.message}</div>`;
+      `<div class="journal-empty">Failed to load history: ${escHtml(error.message)}</div>`;
     return;
   }
 
@@ -765,7 +764,7 @@ function renderBusinessContacts() {
   listEl.innerHTML = linked.length
     ? `<div class="rol-checklist">${linked.map((p) => `
         <div class="plan-item" data-person-id="${p.id}">
-          <label><span>${p.name}${p.title ? `<span class="plan-item-macro">${p.title}</span>` : ""}</span></label>
+          <label><span>${escHtml(p.name)}${p.title ? `<span class="plan-item-macro">${escHtml(p.title)}</span>` : ""}</span></label>
           <button type="button" class="plan-item-remove" title="Unlink from this business">&times;</button>
         </div>
       `).join("")}</div>`
@@ -785,8 +784,8 @@ function personLinkSelectHtml() {
     `<option value="">Select a person…</option>`,
     ...eligible.map((p) => {
       const currentBiz = p.business_id ? businesses.find((b) => b.id === p.business_id) : null;
-      const titlePart = p.title ? ` — ${p.title}` : "";
-      return `<option value="${p.id}">${p.name}${titlePart}${currentBiz ? ` (currently at ${currentBiz.name})` : ""}</option>`;
+      const titlePart = p.title ? ` — ${escHtml(p.title)}` : "";
+      return `<option value="${p.id}">${escHtml(p.name)}${titlePart}${currentBiz ? ` (currently at ${escHtml(currentBiz.name)})` : ""}</option>`;
     }),
   ].join("");
 }

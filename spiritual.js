@@ -374,18 +374,18 @@ function renderRolGrid(todayStr) {
   days.forEach((d) => { html += `<div class="date-label">${fmtShort(d)}</div>`; });
 
   rolPractices.filter((p) => !isPeriodPractice(p)).forEach((p) => {
-    html += `<div class="row-label">${practiceLabel(p)}</div>`;
+    html += `<div class="row-label">${escHtml(practiceLabel(p))}</div>`;
     days.forEach((d) => {
       if (!practiceAppliesOnDate(p, d)) {
-        html += `<div class="cell not-scheduled" title="${p.name} on ${d}: not scheduled"></div>`;
+        html += `<div class="cell not-scheduled" title="${escHtml(p.name)} on ${d}: not scheduled"></div>`;
         return;
       }
       if (skippedSet.has(`${d}|${p.name}`)) {
-        html += `<div class="cell skipped" title="${p.name} on ${d}: skipped"></div>`;
+        html += `<div class="cell skipped" title="${escHtml(p.name)} on ${d}: skipped"></div>`;
         return;
       }
       const logged = doneSet.has(`${d}|${p.name}`);
-      html += `<div class="cell ${logged ? "logged" : "missing"}" title="${p.name} on ${d}: ${logged ? "done" : "not done"}"></div>`;
+      html += `<div class="cell ${logged ? "logged" : "missing"}" title="${escHtml(p.name)} on ${d}: ${logged ? "done" : "not done"}"></div>`;
     });
   });
 
@@ -406,7 +406,7 @@ function renderRolBreakdown(todayStr) {
 
   document.getElementById("rolBreakdown").innerHTML = rows.map((r) => `
     <div class="rol-breakdown-row">
-      <div class="rol-breakdown-label">${r.practice}</div>
+      <div class="rol-breakdown-label">${escHtml(r.practice)}</div>
       <div class="rol-breakdown-bar-track"><div class="rol-breakdown-bar" style="width:${r.pct}%"></div></div>
       <div class="rol-breakdown-pct">${r.pct}% <span class="rol-breakdown-days">(${r.doneDays}/${r.total})</span></div>
     </div>
@@ -474,7 +474,7 @@ function renderDisruptionBreakdown() {
     const pct = Math.round((e.count / maxCount) * 100);
     return `
       <div class="rol-breakdown-row">
-        <div class="rol-breakdown-label">${e.label}</div>
+        <div class="rol-breakdown-label">${escHtml(e.label)}</div>
         <div class="rol-breakdown-bar-track"><div class="rol-breakdown-bar" style="width:${pct}%; background: ${CHART_COLORS.cal}"></div></div>
         <div class="rol-breakdown-pct">${e.count} time${e.count === 1 ? "" : "s"}</div>
       </div>
@@ -485,7 +485,7 @@ function renderDisruptionBreakdown() {
 function renderDisruptionList() {
   document.getElementById("disruptionList").innerHTML = [...rolDisruptions].reverse().map((d) => `
     <div class="disruption-item">
-      <span class="cause">${d.cause}</span>
+      <span class="cause">${escHtml(d.cause)}</span>
       <span class="date">${fmtShort(d.log_date)}</span>
     </div>
   `).join("");
@@ -549,7 +549,7 @@ function renderPracticesList() {
   document.getElementById("practicesList").innerHTML = rolPractices.map((p) => `
     <div class="practice-row">
       <div class="name-row">
-        <input type="text" class="practice-emoji-input" data-id="${p.id}" value="${p.emoji || ""}" placeholder="🙂" maxlength="8" autocomplete="off" readonly />
+        <input type="text" class="practice-emoji-input" data-id="${p.id}" value="${escHtml(p.emoji)}" placeholder="🙂" maxlength="8" autocomplete="off" readonly />
         <input type="text" class="practice-name-input" data-id="${p.id}" value="${escHtml(p.name)}" maxlength="80" autocomplete="off" aria-label="Practice name" />
         <button type="button" class="practice-archive-btn" data-id="${p.id}" title="Hide this practice everywhere; its history is kept">Archive</button>
       </div>

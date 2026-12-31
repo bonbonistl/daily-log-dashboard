@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<!-- Only these scripts may run: no inline scripts, onclick="" attributes or javascript: links.
+     A new CDN script needs its exact URL here plus an integrity hash on its tag. -->
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.mini.min.js; object-src 'none'; base-uri 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex, nofollow, noarchive" />
 <title>LifeOS</title>
@@ -12,7 +15,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js" integrity="sha384-gnyZit14c5lnGcarmA166QQjjJXpucw25ogZXuwH3HxxY904zHkBqmxVpelsPorb" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js" integrity="sha384-6SU9o/kopjziIukGhxSpfo75dojAj0O1JWZ+Z/2FdC6rLs6pJvDmRntnUdMS7ht2" crossorigin="anonymous"></script>
-<script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@1.29.1/index.js"></script>
+<script type="module" src="vendor/emoji-picker-element/index.js"></script>
 <!-- Third-party scripts are pinned to exact versions with integrity hashes: a hijacked CDN release can't silently run with access to family data. -->
 <link rel="stylesheet" href="style.css" />
 </head>

@@ -355,7 +355,7 @@ function renderToday(perDay, todayStr, lastFoodOverall) {
     <div class="card wide">
       <div class="label">Last food (not drink)</div>
       <div class="value">${lastFoodValue}</div>
-      <div class="sub">${lastFoodOverall ? truncate(lastFoodOverall.details) : "no food logged recently"}</div>
+      <div class="sub">${lastFoodOverall ? escHtml(truncate(lastFoodOverall.details)) : "no food logged recently"}</div>
       ${lastFoodDate ? `<div class="elapsed" id="lastFoodElapsed"></div>` : ""}
     </div>
   `;
@@ -377,7 +377,7 @@ function renderToday(perDay, todayStr, lastFoodOverall) {
   }
 
   document.getElementById("todayLastEntry").innerHTML = t.anyEntry
-    ? `Last logged: <strong>${t.lastEntryCategory}</strong> at ${t.lastEntryTime ? formatTimeDisplay(todayStr, t.lastEntryTime) : "unknown time"} — ${truncate(t.lastEntryDetails)}`
+    ? `Last logged: <strong>${escHtml(t.lastEntryCategory)}</strong> at ${t.lastEntryTime ? formatTimeDisplay(todayStr, t.lastEntryTime) : "unknown time"} — ${escHtml(truncate(t.lastEntryDetails))}`
     : `Nothing logged yet today.`;
 }
 
@@ -531,7 +531,7 @@ function renderGaps(perDay, allDays, todayStr) {
 
   const items = [];
   if (blankDays.length) items.push(`<div class="gap-item"><strong>${blankDays.length} day(s) with no log at all:</strong> ${blankDays.map(fmtShort).join(", ")}</div>`);
-  if (stoppedEarlyDays.length) items.push(`<div class="gap-item"><strong>${stoppedEarlyDays.length} day(s) where the log doesn't end with a meal</strong> (may have stopped tracking early): ${stoppedEarlyDays.map((d) => `${fmtShort(d)} (last: ${perDay[d].lastEntryCategory})`).join(", ")}</div>`);
+  if (stoppedEarlyDays.length) items.push(`<div class="gap-item"><strong>${stoppedEarlyDays.length} day(s) where the log doesn't end with a meal</strong> (may have stopped tracking early): ${stoppedEarlyDays.map((d) => `${fmtShort(d)} (last: ${escHtml(perDay[d].lastEntryCategory)})`).join(", ")}</div>`);
   if (noFoodDays.length) items.push(`<div class="gap-item"><strong>${noFoodDays.length} day(s) with other logs but no food entries:</strong> ${noFoodDays.map(fmtShort).join(", ")}</div>`);
   if (noWaterDays.length) items.push(`<div class="gap-item"><strong>${noWaterDays.length} day(s) with other logs but no water entries:</strong> ${noWaterDays.map(fmtShort).join(", ")}</div>`);
 
@@ -691,10 +691,10 @@ function renderJournal() {
     return `
       <div class="journal-item">
         <div class="row1">
-          <span class="category">${r.category}</span>
+          <span class="category">${escHtml(r.category)}</span>
           <span class="time">${r.log_time ? formatTimeDisplay(r.log_date, r.log_time) : ""} ${journalStarHtml(r)}</span>
         </div>
-        <div class="details">${text}</div>
+        <div class="details">${escHtml(text)}</div>
         ${macrosHtml}
       </div>
     `;
